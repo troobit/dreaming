@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A Codex backend counts as leaking skills only when its prompt lists a skill. Codex 0.171's own prompt names the "### Available skills" heading in a sentence, which made every Codex backend, including Codex on LM Studio, unusable (Q146).
 - Python 3.15 or newer is required. Development, builds and tests use 3.15.2 from `.python-version`, and modules no longer use `from __future__ import annotations` (Q144).
 - Store migrations refuse any statement other than creating a table or index or adding a column, and leave the store unchanged (Q141).
 - A dry run and `dream trial reader` read a private copy of the store and its WAL, so they no longer write the store's `-shm` or checkpoint a killed dream's WAL into it; a store that keeps changing while it is copied fails with `store_busy` (Q142).

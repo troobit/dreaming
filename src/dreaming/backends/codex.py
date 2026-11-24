@@ -32,10 +32,13 @@ SUPPRESS = (
     "apps",
 )
 
-# Markers of user configuration in `codex debug prompt-input` output.
+# Markers of user configuration in `codex debug prompt-input` output, which is
+# JSON, so a newline in the prompt is the two characters `\n`. The skills marker
+# needs a listed skill: Codex 0.171's own prompt names the "### Available skills"
+# heading in a sentence (Q146).
 VIEW_LEAKS = {
     "instructions": "# AGENTS.md instructions",
-    "skills": "### Available skills",
+    "skills": "### Available skills\\n- ",
     "mcp": "Deferred tool namespaces",
     "agent_tool": "spawn_agent",
 }
