@@ -58,6 +58,7 @@ harness = "lmstudio"
 model = "qwen3-30b-a3b"
 base_url = "http://localhost:1234"
 context_tokens = 32768
+# structured_output = false   # for a reasoning model: lets it think before the JSON
 
 # Per-role fallback lists; inputs are sized for the smallest context listed (5.2).
 [roles.reader]

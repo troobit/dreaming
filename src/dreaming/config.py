@@ -140,6 +140,10 @@ _BACKEND_KEYS = {
     "context_tokens": 0,
     "base_url": "",
     "release_date": "",
+    # LM Studio only: false sends no `response_format`, so a reasoning model
+    # thinks before it answers; the schema is still in the prompt and every
+    # output is still validated (Q145).
+    "structured_output": True,
 }
 _REPOSITORY_KEYS = {
     "path": "",
@@ -261,6 +265,8 @@ def _backends(value: Any) -> dict:
             raise _invalid(f"{path}.harness", f"must be one of {', '.join(HARNESSES)}")
         if backend["context_tokens"] <= 0:
             raise _invalid(f"{path}.context_tokens", "must be a positive integer")
+        if not backend["structured_output"] and backend["harness"] != "lmstudio":
+            raise _invalid(f"{path}.structured_output", "applies only to lmstudio")
         result[name] = backend
     return result
 

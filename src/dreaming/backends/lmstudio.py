@@ -30,18 +30,28 @@ class LMStudioError(Exception):
 
 
 def request_body(
-    thread_id: str, model: str, messages: list[dict], schema: dict
+    thread_id: str,
+    model: str,
+    messages: list[dict],
+    schema: dict,
+    structured: bool = True,
 ) -> dict:
     """A chat request with `client_metadata.thread_id` first, so LM Studio's log keeps
-    it even when it truncates a long body (5.8)."""
+    it even when it truncates a long body (5.8).
+
+    Without `structured` there is no `response_format`. A reasoning model under a
+    schema grammar cannot think first: LM Studio puts the whole answer in
+    `reasoning_content` and the model takes the shortest valid answer (Q145).
+    """
     body: dict = {"client_metadata": {"thread_id": thread_id}}
     if model:
         body["model"] = model
     body["messages"] = messages
-    body["response_format"] = {
-        "type": "json_schema",
-        "json_schema": {"name": "output", "strict": True, "schema": schema},
-    }
+    if structured:
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "output", "strict": True, "schema": schema},
+        }
     body["stream"] = False
     return body
 
@@ -141,7 +151,11 @@ class LMStudioBackend:
                 f"but this {role} input needs about {needed} tokens"
             )
         body = request_body(
-            self.run_id, model, [{"role": "user", "content": prompt}], schema
+            self.run_id,
+            model,
+            [{"role": "user", "content": prompt}],
+            schema,
+            self.entry["structured_output"],
         )
         timeout = self.cfg["thresholds"]["call_timeout_seconds"]
         try:
