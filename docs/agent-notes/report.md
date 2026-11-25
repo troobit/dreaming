@@ -24,6 +24,7 @@ Task 29: the `report/` package, `tests/test_report.py`, helpers in `tests/report
 - Patterns: `patterns.created_run`; distinct `observations.pattern_id` for the run.
 - Tokens: `budget.tokens_used`; per backend/model: `budget.usage_by_backend`; "partly estimated" if any `usage_estimated = 1`.
 - Knowledge: `knowledge_revisions.originating_run`, by kind under separate headings. Learning: the `learning` table, research findings in a "Researched, not observed" callout apart from observation ids (15.2).
+- Skipped/failed sessions and rejections are tables of (state or what, reason, count), never one row per session or rejection. `reason_rule` replaces the parts of a reason that name one instance (quoted names, uuids, `#n`, `[n]`, hex ids, paths, file names, numbers of 3+ digits) with `…`, so reasons that differ only by entry id or token count share a row. The full reason stays in `steps.reason` and `rejections.reason`/`detail`. A run that hit the Read share had 107 identical skip rows and 37 rejection rows (one per entry id) before this.
 - Unmerged: other runs (started no later) with a branch and status `proposed`/`waiting` (copy of `review.UNMERGED`; `review` imports `run`). Withheld changes are never committed, so they are left out.
 - Config changes: fnmatch on edit paths (`CONFIG_PATHS`): checks, restrictions, tool lists, `instructions/*`.
 - Forgotten: all `sessions_seen` rows with `forgotten = 1`.

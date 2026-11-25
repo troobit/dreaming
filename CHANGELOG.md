@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A schema failure moves a call to the role's next backend instead of failing the input at once; the input fails only when every backend misses the schema twice (Q148). With `reviewer = [lmstudio, haiku]`, a local slip now reaches Haiku.
+- The report's skipped/failed sessions and rejected observations tables show one row per reason with a count, ignoring entry ids, quoted names, paths and token counts in the reason (Q149).
+- A reply that is only a fenced JSON block (```` ```json … ``` ````) is read from inside the fence. The LM Studio reasoning model without structured output answered this way, which failed reader parts and a whole Review step (Q147).
 - A Codex backend counts as leaking skills only when its prompt lists a skill. Codex 0.171's own prompt names the "### Available skills" heading in a sentence, which made every Codex backend, including Codex on LM Studio, unusable (Q146).
 - Python 3.15 or newer is required. Development, builds and tests use 3.15.2 from `.python-version`, and modules no longer use `from __future__ import annotations` (Q144).
 - Store migrations refuse any statement other than creating a table or index or adding a column, and leave the store unchanged (Q141).

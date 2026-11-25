@@ -160,6 +160,17 @@ def test_a_reply_that_is_not_json_is_returned_as_text(server, home):
     assert (result.tokens_in, result.tokens_out) == (None, None)
 
 
+def test_a_fenced_json_reply_is_returned_as_its_value(server, home):
+    """The 8-bit reasoning model without structured output answered this way
+    (Q147); read as text, the reply failed its schema and the review was lost."""
+    fenced = '\n\n```json\n{\n  "value": 7\n}\n```'
+    server.replies = [{"choices": [{"message": {"content": fenced}}]}]
+    cfg = make_cfg(server.url)
+    cfg["backends"]["local"]["structured_output"] = False
+    result = backend(cfg, home).call("reviewer", "p", SCHEMA, [])
+    assert result.output == {"value": 7}
+
+
 def test_a_call_past_its_timeout_fails(server, home):
     server.delay = 3
     cfg = make_cfg(server.url, thresholds={"call_timeout_seconds": 1})

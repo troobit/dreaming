@@ -75,22 +75,40 @@ class SchemaError(Exception):
 
 
 class InputFailed(Exception):
-    """The input got no valid output in two attempts; it is recorded as failed
-    and not retried by later dreams unless selected again (4.7)."""
+    """The input got no valid output in two attempts on each of the role's
+    usable backends; it is recorded as failed and not retried by later dreams
+    unless selected again (4.7, Q148). `missed` names every backend whose
+    outputs failed it, the last one being `backend`."""
 
-    def __init__(self, message: str, backend: str) -> None:
+    def __init__(self, message: str, backend: str, missed: Sequence[str] = ()) -> None:
         super().__init__(message)
         self.message = message
         self.backend = backend
+        self.missed = tuple(missed) or (backend,)
+
+
+# A reply that is one fenced code block and nothing else, as a model without
+# structured output often writes its JSON.
+FENCED_REPLY = re.compile(r"\A\s*```[\w-]*[ \t]*\r?\n(.*?)\r?\n?```\s*\Z", re.DOTALL)
 
 
 def parse_reply(text: str | None) -> Any:
     """A reply's JSON value, or the text itself when it is not JSON; the caller
-    checks it against the role's schema either way."""
+    checks it against the role's schema either way. A reply that is only a
+    fenced block (```json … ```) is read from inside the fence (Q147)."""
+    # ValueError, not only JSONDecodeError: an integer past Python's digit limit
+    # raises a plain ValueError, which would otherwise interrupt the run.
     try:
         return json.loads(text or "")
-    except json.JSONDecodeError:
-        return text
+    except ValueError:
+        pass
+    fenced = FENCED_REPLY.match(text or "")
+    if fenced:
+        try:
+            return json.loads(fenced.group(1))
+        except ValueError:
+            pass
+    return text
 
 
 def call_dir(home: Path, run_id: str) -> Path:
@@ -279,11 +297,13 @@ class Dispatcher:
     A call gets two attempts on a backend. After two failures the last one
     decides: a transport failure marks the backend unavailable for the run and
     the call moves to the role's next backend, which gets its own two attempts;
-    a schema failure fails the input. `breaker_k` schema failures in a row on
-    one backend also mark it unavailable; the inputs that failed on it are
-    listed in `tripped` so the runner can give them to the next backend. A
-    usage limit with a reset time within `max_usage_wait` is waited out and
-    the call repeated, which counts as neither attempt nor failure.
+    a schema failure also moves the call to the next backend but keeps this one
+    available for other inputs, and fails the input only when no backend is
+    left to try (Q148). `breaker_k` schema failures in a row on one backend
+    mark it unavailable and list it in `tripped`, so the runner can put back
+    the inputs that only disabled backends have failed. A usage limit with a reset
+    time within `max_usage_wait` is waited out and the call repeated, which
+    counts as neither attempt nor failure.
 
     The state lives for one process, so a resumed run starts with every
     backend eligible again (5.4).
@@ -294,7 +314,10 @@ class Dispatcher:
         self.max_wait = timedelta(minutes=thresholds["max_usage_wait_minutes"])
         self.fallback_on_usage_limit = thresholds["fallback_on_usage_limit"]
         self.unavailable: dict[str, str] = {}
+        # Backends the breaker disabled: `tripped` until the runner has handled
+        # them, `disabled` for the rest of the process.
         self.tripped: list[str] = []
+        self.disabled: set[str] = set()
         self._schema_streak: dict[str, int] = {}
 
     def call(
@@ -308,10 +331,26 @@ class Dispatcher:
         """The result of the first backend to answer; `attempt` makes and records
         one call, and `wait` sleeps until a usage limit resets."""
         usable = [b for b in backends if b.name not in self.unavailable]
+        missed: list[InputFailed] = []
         for index, backend in enumerate(usable):
-            result = self._on(backend, usable[index + 1 :], role, attempt, wait, now)
+            try:
+                result = self._on(
+                    backend, usable[index + 1 :], role, attempt, wait, now
+                )
+            except InputFailed as failed:
+                missed.append(failed)
+                continue
             if result is not None:
                 return result
+        if missed:
+            down = [
+                f"{b.name} is unavailable: {self.unavailable[b.name]}"
+                for b in usable
+                if b.name in self.unavailable
+            ]
+            message = "; ".join([failed.message for failed in missed] + down)
+            names = [failed.backend for failed in missed]
+            raise InputFailed(message, names[-1], names)
         reasons = "; ".join(f"{b.name}: {self.unavailable[b.name]}" for b in backends)
         detail = f" ({reasons})" if reasons else ""
         raise Partial(f"no backend is left for the {role} role{detail}")
@@ -337,6 +376,7 @@ class Dispatcher:
                     reason = f"{streak} outputs in a row missed the schema"
                     self.unavailable[backend.name] = reason
                     self.tripped.append(backend.name)
+                    self.disabled.add(backend.name)
                     return None
                 failures.append(("schema", str(exc)))
             except BackendError as exc:

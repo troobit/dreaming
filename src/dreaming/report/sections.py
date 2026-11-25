@@ -9,6 +9,7 @@ when none was recorded.
 """
 
 import json
+import re
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -89,6 +90,25 @@ CONFIG_PATHS = {
 }
 WEB_SCHEMES = ("http", "https")
 
+# The parts of a skip, failure or rejection reason that name one instance:
+# quoted names and sections (not contractions), the numbers in "N of M", uuids,
+# entry numbers, list indexes, hex ids, paths, file names and large numbers
+# such as token counts. Paths and file names start only after whitespace, which
+# keeps the pattern linear on long text. Replacing them leaves the
+# rule that produced the reason, so the report counts reasons by rule; the full
+# text stays in the store.
+_INSTANCE = re.compile(
+    r"(?<!\w)'[^']*'(?!\w)|(?<!\w)\"[^\"]*\"(?!\w)"
+    r"|\b\d+(?:\.\d+)?(?= of (?:the )?\d)"
+    r"|(?<=\d of )\d+(?:\.\d+)?\b|(?<=\d of the )\d+(?:\.\d+)?\b"
+    r"|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+    r"|#\d+|\[\d+\]"
+    r"|\b(?=[0-9a-f]*\d)[0-9a-f]{6,}\b"
+    r"|(?<!\S)[\w.~-]*/[\w./~-]*"
+    r"|(?<!\S)[\w-]+\.[A-Za-z]{1,5}\b"
+    r"|\b\d{3,}(?:\.\d+)?\b"
+)
+
 
 class Html(str):
     """Markup built here from escaped parts; a table cell of any other type is
@@ -125,6 +145,23 @@ def _empty(text: str) -> str:
 
 def _count(conn: sqlite3.Connection, sql: str, *args: object) -> int:
     return conn.execute(sql, args).fetchone()[0]
+
+
+def reason_rule(reason: str | None) -> str:
+    """A reason with the parts naming one instance replaced by "…"."""
+    return _INSTANCE.sub("…", reason or "") or "no reason recorded"
+
+
+def _by_rule(rows: Iterable[tuple[str, str | None, int]]) -> list[tuple[str, str, int]]:
+    """(label, reason, count) rows totalled by label and reason rule, the most
+    frequent first within each label."""
+    totals: Counter[tuple[str, str]] = Counter()
+    for label, reason, n in rows:
+        totals[(label, reason_rule(reason))] += n
+    return sorted(
+        ((label, rule, n) for (label, rule), n in totals.items()),
+        key=lambda row: (row[0], -row[2], row[1]),
+    )
 
 
 def _plural(n: int, word: str) -> str:
@@ -301,7 +338,7 @@ def statistics(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
     time and tokens per backend and model; and whether the dream was partial."""
     rid = run["id"]
     reads = conn.execute(
-        "SELECT key, state, reason, input_ref FROM steps"
+        "SELECT key, state, reason FROM steps"
         " WHERE run = ? AND phase = 'read' ORDER BY seq",
         (rid,),
     ).fetchall()
@@ -372,21 +409,22 @@ def statistics(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
         ("Partial", "yes" if run["status"] == "partial" else "no"),
     ]
     parts = [_table(("Measure", "Value"), rows)]
-    stopped = [step for step in reads if step["state"] in ("skipped", "failed")]
+    stopped = [
+        (step["state"], step["reason"], 1)
+        for step in reads
+        if step["state"] in ("skipped", "failed")
+    ]
     if stopped:
         parts += [
             "<h3>Sessions skipped or failed</h3>",
-            _table(
-                ("Session", "State", "Reason"),
-                ((_session(s), s["state"], s["reason"]) for s in stopped),
-            ),
+            _table(("State", "Reason", "Sessions"), _by_rule(stopped)),
         ]
     if rejections:
         parts += [
             "<h3>Rejected observations and operations</h3>",
             _table(
                 ("What", "Reason", "Count"),
-                ((r["what"], r["reason"], r["n"]) for r in rejections),
+                _by_rule((r["what"], r["reason"], r["n"]) for r in rejections),
             ),
         ]
     usage = budget.usage_by_backend(conn, rid)
@@ -409,11 +447,6 @@ def statistics(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
             ),
         ]
     return "\n".join(parts)
-
-
-def _session(step: sqlite3.Row) -> str:
-    ref = json.loads(step["input_ref"] or "{}")
-    return f"{ref.get('source', '?')}:{ref.get('id', step['key'])}"
 
 
 def knowledge(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
