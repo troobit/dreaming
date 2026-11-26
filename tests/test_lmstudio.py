@@ -64,6 +64,16 @@ def test_a_call_returns_the_reply_usage_and_the_run_as_its_thread(server, home):
     assert chat["response_format"]["json_schema"]["schema"] == SCHEMA
 
 
+def test_without_structured_output_the_schema_is_only_in_the_prompt(server, home):
+    """A reasoning model under a schema grammar answers before it thinks (Q145)."""
+    cfg = make_cfg(server.url)
+    cfg["backends"]["local"]["structured_output"] = False
+    result = backend(cfg, home).call("reader", "read this", SCHEMA, [])
+    assert result.output == {"value": 7}
+    (chat,) = server.chats()
+    assert "response_format" not in chat
+
+
 def test_the_run_id_leads_the_body_so_a_truncated_log_entry_keeps_it(server, home):
     """LM Studio's log cuts long bodies; the run id must survive the cut (5.8)."""
     backend(make_cfg(server.url), home).call("reader", "x" * 50_000, SCHEMA, [])

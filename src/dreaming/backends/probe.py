@@ -378,7 +378,11 @@ def _probe_lmstudio(
     }
     prompt = 'Reply with the JSON object {"ok": true}.'
     body = lmstudio.request_body(
-        thread_id, model, [{"role": "user", "content": prompt}], schema
+        thread_id,
+        model,
+        [{"role": "user", "content": prompt}],
+        schema,
+        backend["structured_output"],
     )
     try:
         reply = lmstudio.chat(base_url, body, timeout=PROBE_TIMEOUT_SECONDS)
