@@ -121,3 +121,13 @@ context, particularly where there are steps that spent budget without result, \
 or requests for similar UI output for readability. Such a repetition is \
 already a strong candidate for a script or skill."""
 may_propose = ["change", "knowledge", "learning"]
+
+[[lens]]
+id = "repository-overlap"
+version = 1
+look_for = """Work in one repository that duplicates or depends on another: \
+code, configuration, templates or data copied, ported or symlinked from \
+another repository, a capability rebuilt that another repository already has, \
+or the user comparing two tools that do the same job ("same as in X", "X \
+already does this"). Name both repositories and the capability."""
+may_propose = ["change", "knowledge"]

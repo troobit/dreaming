@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Lenses `output-styles` (common output and visible UI/UX requests that could become a skill, script or command) and `dry` (repetition across codebases and context, including steps that spent budget without result), each version 1 and able to propose a change, knowledge or learning.
+- Lens `repository-overlap` (version 1): work in one repository that duplicates or depends on another (copied, ported or symlinked code, configuration, templates or data, a capability rebuilt, two tools compared), naming both repositories and the capability. A reader sees one session at a time, so this is how overlap between repositories reaches review.
 - `structured_output` setting for an LM Studio backend (Q145). `false` sends no `response_format`, so a reasoning model thinks before it answers; the schema stays in the prompt and every output is still validated. The probe sends the same request. Other harnesses refuse the setting.
 - README with requirements, install, configuration (including which example settings are the author's own and that it enables `auto_apply`), commands, `dream api` requests, responses and error codes, and how to run the tests.
 - `make build` builds the wheel and source distribution into `dist/`.
