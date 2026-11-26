@@ -366,7 +366,9 @@ def test_reader_parts_are_sized_for_the_smallest_reader_context():
             "roles": {"reader": {"backends": ["big", "small"]}},
         }
     )
-    assert roles.input_tokens(cfg, "reader", "x" * 4_000) == 8_000 - 2_000 - 1_000
+    # 8,000 less 2,000 for the reply, at 3 bytes a token against the
+    # estimate's 4 (Q154), less the fixed part's 1,000 estimated tokens.
+    assert roles.input_tokens(cfg, "reader", "x" * 4_000) == 4_500 - 1_000
 
 
 def test_a_session_that_fits_is_one_part():

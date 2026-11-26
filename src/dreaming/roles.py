@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dreaming import config
-from dreaming.backends import estimate_tokens
+from dreaming.backends import estimate_tokens, estimated_room
 from dreaming.errors import USAGE_ERROR, DreamingError
 from dreaming.schema import unsupported
 
@@ -122,12 +122,21 @@ def load(root: Path, cfg: dict) -> InstructionSet:
 # Sizing (5.2)
 
 
-def input_tokens(cfg: dict, role: str, fixed: str) -> int:
-    """Tokens left for a call's variable input: the smallest context in the
-    role's fallback list, less the share kept for the reply and the prompt's
-    fixed part."""
+def _prompt_room(cfg: dict, role: str) -> tuple[int, int]:
+    """The smallest context in the role's fallback list, and the estimated
+    tokens a whole prompt may take of it: the context less the share kept for
+    the reply, allowing for the estimate counting fewer tokens than a
+    tokenizer can (Q154)."""
     context = config.role_context_tokens(cfg, role)
-    room = context - int(context * OUTPUT_SHARE) - estimate_tokens(fixed)
+    return context, estimated_room(context - int(context * OUTPUT_SHARE))
+
+
+def input_tokens(cfg: dict, role: str, fixed: str) -> int:
+    """Estimated tokens left for a call's variable input: the prompt's room in
+    the smallest context of the role's fallback list (`_prompt_room`), less the
+    prompt's fixed part."""
+    context, prompt_room = _prompt_room(cfg, role)
+    room = prompt_room - estimate_tokens(fixed)
     if room <= 0:
         raise DreamingError(
             f"the {role} role's smallest context, {context} tokens, leaves no "
@@ -142,8 +151,7 @@ def input_tokens(cfg: dict, role: str, fixed: str) -> int:
 def fits(cfg: dict, role: str, prompt: str) -> bool:
     """Whether a whole prompt fits the smallest context in the role's fallback
     list with the reply's share kept free (5.2)."""
-    context = config.role_context_tokens(cfg, role)
-    return estimate_tokens(prompt) <= context - int(context * OUTPUT_SHARE)
+    return estimate_tokens(prompt) <= _prompt_room(cfg, role)[1]
 
 
 def _pack(items: Sequence[dict], room: int) -> tuple[list[dict], int]:

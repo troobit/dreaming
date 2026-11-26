@@ -122,8 +122,24 @@ def call_dir(home: Path, run_id: str) -> Path:
 
 def estimate_tokens(*texts: str) -> int:
     """`ceil(utf8 bytes / 4)`, the estimate used when a harness omits usage and
-    for sizing inputs."""
+    for sizing inputs. Sizing allows for its error through `estimated_room`."""
     return -(-sum(len(text.encode()) for text in texts) // 4)
+
+
+# The bytes a token is taken to hold when an input is sized to fit a context.
+# `estimate_tokens` assumes 4, which can be too many: the reader parts of one
+# long Claude session (JSON with many digits, ids and escapes) measured 2.9 to
+# 3.8 bytes a token with the Qwen3.8 tokenizer, so a part sized at 4 came to
+# 33,679 real tokens and LM Studio refused it at a 32,768 context (Q154). The
+# estimate itself keeps its 4, because budgets, usage and the `dream api`
+# `estimator` field report it.
+SIZING_BYTES_PER_TOKEN = 3
+
+
+def estimated_room(context: int) -> int:
+    """The estimated tokens (`estimate_tokens`) of input that fit in `context`
+    real tokens when a token holds only `SIZING_BYTES_PER_TOKEN` bytes."""
+    return context * SIZING_BYTES_PER_TOKEN // 4
 
 
 # Tools that change files; a call gets them only for its work copy (9.4).

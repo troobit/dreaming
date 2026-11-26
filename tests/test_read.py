@@ -184,9 +184,11 @@ def test_reading_a_session_again_under_the_same_lenses_adds_nothing(db, home):
 
 
 def test_a_session_larger_than_the_context_is_read_in_parts(db, home):
-    cfg = build_config(context_tokens=4_000)
+    # Room for one whole entry a part but not four, sized at 3 bytes a token
+    # (Q154); a smaller context would cut each entry and its quote would miss.
+    cfg = build_config(context_tokens=5_400)
     texts = [f"remark {i}: " + "detail " * 300 for i in range(4)]
-    model = ScriptedModel(answering(), context_tokens=4_000)
+    model = ScriptedModel(answering(), context_tokens=5_400)
     dream(db, home, cfg, StubApsis(doc("s1", *texts)), model)
     parts = model.of("reader")
     assert len(parts) > 1

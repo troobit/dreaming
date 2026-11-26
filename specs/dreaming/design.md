@@ -115,7 +115,7 @@ class CallResult:
 - The author receives the target repository's `CLAUDE.md`/`AGENTS.md` as counted input; harnesses never load it themselves (4.4).
 - A harness using LM Studio gets its role's allowed devtools tools from the same filtered config (5.7).
 - Usage missing from a harness is estimated as `ceil(utf8 bytes / 4)` over prompt and output, and `usage_estimated` is set; budgets count the estimate (1.2).
-- Inputs are sized for the smallest `context_tokens` in the role's fallback list (5.2). On a role's backend change at resume, the remaining inputs are re-sized (5.4).
+- Inputs are sized for the smallest `context_tokens` in the role's fallback list (5.2), with each token taken to hold 3 bytes rather than the estimate's 4, since session text with many digits and ids tokenizes that densely (Q154). On a role's backend change at resume, the remaining inputs are re-sized (5.4).
 
 ### Steps and plan view (`steps.py`, `plan.py`)
 

@@ -476,10 +476,12 @@ def test_reader_parts_fit_the_smallest_reader_context():
     entries = [entry(i, f"entry {i} " + "word " * 900) for i in range(40)]
     parts = sessions.split_entries(entries, room)
     assert len(parts) > 1
+    # Each whole prompt fits the context less the reply's share even when a
+    # token holds only 3 bytes, a third more tokens than estimated (Q154).
     limit = 8_000 - int(8_000 * roles.OUTPUT_SHARE)
     for part in parts:
         prompt = reader.prompt(roles.reader_input(session, lenses, part))
-        assert estimate_tokens(prompt) <= limit
+        assert len(prompt.encode()) / 3 <= limit
 
 
 def test_input_room_follows_the_smallest_context_after_a_backend_change():
@@ -487,7 +489,9 @@ def test_input_room_follows_the_smallest_context_after_a_backend_change():
     small = roles.input_tokens(cfg, "reader", "")
     resumed = config.apply_overrides(cfg, {"roles": {"reader": ["big"]}})
     assert roles.input_tokens(resumed, "reader", "") > small
-    assert small == 8_000 - int(8_000 * roles.OUTPUT_SHARE)
+    # The context less the reply's share, at 3 bytes a token against the
+    # estimate's 4 (Q154).
+    assert small == (8_000 - int(8_000 * roles.OUTPUT_SHARE)) * 3 // 4
 
 
 def observation(index, session, text):

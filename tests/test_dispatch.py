@@ -539,10 +539,28 @@ def test_every_attempt_is_recorded_with_its_backend_and_counted(dream, db):
 def test_inputs_are_sized_for_the_smallest_context_in_the_fallback_list():
     cfg = two_backends()
     assert config.role_context_tokens(cfg, "reader") == 32_768
-    assert roles.input_tokens(cfg, "reader", "x" * 4_000) == 32_768 - 8_192 - 1_000
+    # The context less 25% for the reply, at 3 bytes a token against the
+    # estimate's 4 (Q154), less the fixed part's 1,000 estimated tokens.
+    assert roles.input_tokens(cfg, "reader", "x" * 4_000) == 18_432 - 1_000
     # A resume that changes the role's backends re-sizes what is left (5.4).
     resumed = config.apply_overrides(cfg, {"roles": {"reader": ["a"]}})
     assert config.role_context_tokens(resumed, "reader") == 200_000
+
+
+def test_a_sized_input_fits_its_context_when_a_token_holds_only_3_bytes():
+    """Regression (Q154): reader parts sized at the estimate's 4 bytes a token
+    measured 2.9 to 3.8 bytes a token with the Qwen3.8 tokenizer, so one came to
+    33,679 tokens and LM Studio refused it at a 32,768-token context, which
+    ended the dream."""
+    cfg = two_backends()
+    fixed = "x" * 4_000
+    room = roles.input_tokens(cfg, "reader", fixed)
+    # The largest prompt an input sized for `room` makes: the fixed part and
+    # `room` estimated tokens of 4 bytes each.
+    largest = len(fixed) + room * 4
+    assert largest / 3 <= 32_768 - 8_192
+    assert roles.fits(cfg, "reader", "x" * largest)
+    assert not roles.fits(cfg, "reader", "x" * (largest + 4))
 
 
 # Timeouts

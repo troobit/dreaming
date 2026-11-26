@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Inputs are sized as if a token held 3 bytes, not the estimate's 4, so a reader part of a session full of digits and ids no longer overflows a local model's context and ends the dream (Q154). Sessions read in about a third more parts; usage estimates and the `dream api` estimator are unchanged.
 - The `context-weight` lens (version 2) records evidence that context cost a session, such as compaction or running out of context, not the mere presence of a system prompt or skill listing (Q152).
 - An entry id the reader shortened to a unique prefix of at least 8 characters names its entry, so the observation is kept instead of rejected (Q153).
 - Pattern keys that differ only by hyphens or underscores (`long-agents-md` and `long agents md`) form one cluster and match the same pattern, including patterns stored before this change (Q150).
