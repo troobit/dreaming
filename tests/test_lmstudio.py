@@ -4,10 +4,10 @@ import json
 
 import pytest
 from lmstudio_fake import FakeLMStudio, model
-from runkit import CallPhase, FakeClock, add_run, reads
+from runkit import CallPhase, FakeClock, add_run, reads, step_states
 
 from dreaming import config, run
-from dreaming.backends import BackendError, lmstudio
+from dreaming.backends import BackendError, InputTooLarge, lmstudio
 from dreaming.errors import DreamingError
 
 RUN = "dream-20261115-090000-abcd"
@@ -94,10 +94,57 @@ def test_the_context_is_read_from_the_loaded_model_on_every_call(server, home):
 
 def test_an_input_larger_than_the_loaded_context_is_not_sent(server, home):
     server.models = [model("qwen3", context=1_000)]
-    with pytest.raises(BackendError) as excinfo:
+    with pytest.raises(InputTooLarge) as excinfo:
         backend(make_cfg(server.url), home).call("reader", "x" * 8_000, SCHEMA, [])
     assert "1000-token context" in excinfo.value.message
     assert server.bodies == []
+
+
+# LM Studio 0.4.28's reply to a prompt longer than the loaded context.
+OVERFLOW = (
+    400,
+    '{"error":"The number of tokens to keep from the initial prompt is greater '
+    "than the context length. Try to load the model with a larger context "
+    'length, or provide a shorter input"}',
+)
+
+
+def test_a_prompt_the_server_finds_too_long_is_too_large_for_the_backend(server, home):
+    """The estimate passed the prompt, but the model's tokenizer counted more
+    tokens than the context holds (Q154, Q155)."""
+    server.replies = [OVERFLOW]
+    with pytest.raises(InputTooLarge) as excinfo:
+        backend(make_cfg(server.url), home).call("reader", "p", SCHEMA, [])
+    assert "greater than the context length" in excinfo.value.message
+
+
+def test_a_prompt_too_long_fails_only_its_input_and_the_dream_goes_on(server, db, home):
+    """Regression: with LM Studio as the reader's only backend, one refused part
+    made the backend unavailable and ended the dream partial (Q155). The server
+    refuses the first two requests: before the fix both went to read:1, its
+    retry, and the run ended partial."""
+    server.replies = [OVERFLOW, OVERFLOW]
+    cfg = make_cfg(server.url)
+    run_id = add_run(db, RUN, cfg=cfg)
+    runner = run.Runner(
+        db,
+        home,
+        run_id,
+        cfg,
+        phases={"read": CallPhase("reader")},
+        backends={"local": backend(cfg, home, run_id)},
+        planner=reads(3, review=False),
+        clock=FakeClock(),
+    )
+    assert runner.execute() == "complete"
+    assert step_states(db, run_id) == {
+        "read:1": "failed",
+        "read:2": "failed",
+        "read:3": "done",
+    }
+    # One request each: a refused input is not sent again, and the backend
+    # still takes the inputs after it.
+    assert len(server.chats()) == 3
 
 
 @pytest.mark.parametrize(
@@ -145,6 +192,8 @@ def test_errors_carry_the_raw_server_text(server, home):
         backend(make_cfg(server.url), home).call("reader", "p", SCHEMA, [])
     assert "HTTP 400" in excinfo.value.message
     assert "Model unloaded mid-request" in excinfo.value.message
+    # Only a context overflow is put down to the input (Q155).
+    assert not isinstance(excinfo.value, InputTooLarge)
 
 
 def test_an_unreachable_server_is_a_failed_call(home):

@@ -15,6 +15,7 @@ from dreaming import config, roles, run, steps
 from dreaming.backends import (
     BackendError,
     CallResult,
+    InputTooLarge,
     estimate_tokens,
     parse_reply,
     run_process,
@@ -274,6 +275,32 @@ def test_mixed_failures_are_decided_by_the_last_one(dream, db, script, expected)
     assert dream(Scripted("a", script), Scripted("b"), count=2) == "complete"
     assert step_states(db) == {"read:1": "done", "read:2": "done"}
     assert calls(db) == expected
+
+
+# Inputs too large for a backend's context (Q155)
+
+
+def test_an_input_too_large_for_a_backend_moves_on_and_leaves_it_usable(dream, db):
+    a = Scripted("a", [InputTooLarge("a: longer than the loaded context")])
+    b = Scripted("b")
+    assert dream(a, b, count=2) == "complete"
+    assert step_states(db) == {"read:1": "done", "read:2": "done"}
+    # No second attempt on a, which still takes read:2.
+    assert calls(db) == [("a", "error"), ("b", "ok"), ("a", "ok")]
+
+
+def test_an_input_too_large_for_every_backend_fails_only_that_input(dream, db):
+    """Regression: LM Studio refused one reader part as longer than its context.
+    As a transport failure that made the reader's only backend unavailable, and
+    the dream ended partial with 20 of its 50 sessions unread."""
+    a = Scripted("a", [InputTooLarge("a: longer than the loaded context")])
+    b = Scripted("b", [InputTooLarge("b: longer than the loaded context")])
+    assert dream(a, b, count=2) == "complete"
+    assert step_states(db) == {"read:1": "failed", "read:2": "done"}
+    reason = step_reasons(db)["read:1"]
+    assert "the reader input is too large for a" in reason
+    assert "the reader input is too large for b" in reason
+    assert calls(db) == [("a", "error"), ("b", "error"), ("a", "ok")]
 
 
 def test_no_backend_left_saves_progress_and_ends_partial(dream, db):

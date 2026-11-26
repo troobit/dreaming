@@ -15,6 +15,7 @@ from pathlib import Path
 from dreaming.backends import (
     BackendError,
     CallResult,
+    InputTooLarge,
     estimate_tokens,
     parse_reply,
 )
@@ -23,6 +24,11 @@ from dreaming.errors import USAGE_ERROR, DreamingError
 DEFAULT_URL = "http://localhost:1234"
 MODELS_TIMEOUT_SECONDS = 10
 CHAT_MODEL_TYPES = ("llm", "vlm")
+# The end of LM Studio's error for a prompt longer than the loaded context
+# (0.4.28, HTTP 400): "The number of tokens to keep from the initial prompt is
+# greater than the context length. Try to load the model with a larger context
+# length, or provide a shorter input".
+CONTEXT_OVERFLOW = "load the model with a larger context length"
 
 
 class LMStudioError(Exception):
@@ -146,7 +152,7 @@ class LMStudioBackend:
         self.context_tokens = context
         needed = estimate_tokens(prompt)
         if needed > context:
-            raise BackendError(
+            raise InputTooLarge(
                 f"{self.name}: {model} is loaded with a {context}-token context, "
                 f"but this {role} input needs about {needed} tokens"
             )
@@ -161,6 +167,11 @@ class LMStudioBackend:
         try:
             reply = chat(self.base_url, body, timeout)
         except LMStudioError as exc:
+            # The check above uses the estimate, which can count fewer tokens
+            # than the model's tokenizer (Q154), so LM Studio may still find
+            # the prompt too long. That fails this input only (Q155).
+            if CONTEXT_OVERFLOW in str(exc):
+                raise InputTooLarge(f"{self.name}: {exc}") from exc
             raise BackendError(f"{self.name}: {exc}") from exc
         try:
             content = reply["choices"][0]["message"]["content"]

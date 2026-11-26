@@ -70,6 +70,14 @@ class BackendError(Exception):
         self.message = message
 
 
+class InputTooLarge(BackendError):
+    """A call the backend refused, or would refuse, because the input is longer
+    than the context it has loaded. The backend works: the same input fails the
+    same way every time, and other inputs may still fit. So the dispatcher
+    neither retries it nor marks the backend unavailable, but moves the input
+    to the role's next backend (Q155)."""
+
+
 class SchemaError(Exception):
     """A reply that does not match the role's schema (4.7)."""
 
@@ -317,9 +325,12 @@ class Dispatcher:
     available for other inputs, and fails the input only when no backend is
     left to try (Q148). `breaker_k` schema failures in a row on one backend
     mark it unavailable and list it in `tripped`, so the runner can put back
-    the inputs that only disabled backends have failed. A usage limit with a reset
-    time within `max_usage_wait` is waited out and the call repeated, which
-    counts as neither attempt nor failure.
+    the inputs that only disabled backends have failed. An input too large for a
+    backend's context moves to the next backend at once, keeps the backend
+    available, and fails the input when no backend takes it, like two schema
+    failures (Q155). A usage limit with a reset time within `max_usage_wait` is
+    waited out and the call repeated, which counts as neither attempt nor
+    failure.
 
     The state lives for one process, so a resumed run starts with every
     backend eligible again (5.4).
@@ -395,6 +406,15 @@ class Dispatcher:
                     self.disabled.add(backend.name)
                     return None
                 failures.append(("schema", str(exc)))
+            except InputTooLarge as exc:
+                # Before BackendError, its base. A second attempt would be
+                # refused the same way, and the backend still serves inputs
+                # that fit, so neither the retry nor the unavailable mark of a
+                # transport failure applies (Q155).
+                raise InputFailed(
+                    f"the {role} input is too large for {backend.name}: {exc.message}",
+                    backend.name,
+                ) from exc
             except BackendError as exc:
                 current = now().astimezone()
                 reset = usage_limit_reset(exc.message, current)
