@@ -104,3 +104,20 @@ dreams: calls whose output missed its schema, quotes that did not match, \
 observations or proposals the user later dismissed or reverted, and steps that \
 spent budget without result."""
 may_propose = ["change", "knowledge"]
+
+[[lens]]
+id = "output-styles"
+version = 1
+look_for = """What are the common output or visible UI/UX requests the user makes? \
+Where can these be made into explicit skills, scripts or commands? Is there a \
+scripting opportunity here?"""
+may_propose = ["change", "knowledge", "learning"]
+
+[[lens]]
+id = "dry"
+version = 1
+look_for = """Don't Repeat Yourself. Look for repetitions across codebases and \
+context, particularly where there are steps that spent budget without result, \
+or requests for similar UI output for readability. Such a repetition is \
+already a strong candidate for a script or skill."""
+may_propose = ["change", "knowledge", "learning"]
