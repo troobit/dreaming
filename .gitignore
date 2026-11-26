@@ -2,7 +2,7 @@ specs/**/.orbit
 .worktrees/**
 specs/**/comparison-report
 **scratchfile**
-scratch.md
+scratch*
 .venv/
 __pycache__/
 .pytest_cache/
