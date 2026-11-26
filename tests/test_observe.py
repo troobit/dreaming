@@ -238,6 +238,64 @@ def test_an_assistant_claim_of_success_never_becomes_a_confirmed_outcome(
     assert obs.outcome_entry == (shown_by if kept != "unknown" else None)
 
 
+UUID_A = "589a510b-0d4e-4c1f-9a51-3f0c2b7e1a11"
+UUID_B = "77900c24-3bae-441f-94e0-6604908a1566"
+
+
+def test_an_entry_id_shortened_to_a_unique_prefix_names_its_entry():
+    """The local reader cut UUID entry ids to 8 characters (Q153)."""
+    entries = {
+        **entry(UUID_A, "please use uv"),
+        **entry(UUID_B, "the tests pass now"),
+    }
+    obs = observe.gate(
+        raw(
+            "589a510b",
+            "use uv",
+            outcome="user_confirmed",
+            outcome_entry_id="77900c24",
+        ),
+        entries,
+        LENSES,
+    )
+    assert obs.entry.location == UUID_A
+    assert (obs.outcome, obs.outcome_entry) == ("user_confirmed", UUID_B)
+
+
+@pytest.mark.parametrize("entry_id", ["589a510", "589a510b-0d4e-x", "nothing"])
+def test_a_short_wrong_or_unknown_entry_id_is_still_rejected(entry_id):
+    entries = {**entry(UUID_A, "please use uv")}
+    with pytest.raises(Rejected, match="is not in the part read"):
+        observe.gate(raw(entry_id, "use uv"), entries, LENSES)
+
+
+def test_a_numbered_id_is_not_a_prefix_of_a_longer_number():
+    """`t1:item_1` from another part must not name `t1:item_10` here."""
+    entries = {**entry("t1:item_10", "use uv")}
+    with pytest.raises(Rejected, match="is not in the part read"):
+        observe.gate(raw("t1:item_1", "use uv"), entries, LENSES)
+    shown = observe.gate(
+        raw(
+            "t1:item_10",
+            "use uv",
+            outcome="user_confirmed",
+            outcome_entry_id="t1:item_1",
+        ),
+        entries,
+        LENSES,
+    )
+    assert (shown.outcome, shown.outcome_entry) == ("unknown", None)
+
+
+def test_a_prefix_shared_by_two_entries_is_rejected():
+    entries = {
+        **entry("589a510b-aaaa", "please use uv"),
+        **entry("589a510b-bbbb", "please use uv"),
+    }
+    with pytest.raises(Rejected, match="is not in the part read"):
+        observe.gate(raw("589a510b", "use uv"), entries, LENSES)
+
+
 def test_pattern_keys_are_normalised():
     entries = entry("u1", "please use uv")
     obs = observe.gate(
@@ -246,6 +304,10 @@ def test_pattern_keys_are_normalised():
         LENSES,
     )
     assert obs.pattern_key == "prefers uv over pip"
+    assert (
+        observe.normalise_key("Preferences/long-agents_md--loaded", "preferences")
+        == "long agents md loaded"
+    )
     with pytest.raises(Rejected, match="no pattern key"):
         observe.gate(raw("u1", "use uv", pattern_key=" "), entries, LENSES)
 

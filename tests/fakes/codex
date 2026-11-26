@@ -38,7 +38,11 @@ def canary() -> str:
 
 
 def prompt_view(scenario: dict) -> list:
-    texts = ["You are Codex. Any skills will be listed in the \"## Skills\" section."]
+    # Codex 0.171's own prompt names the listing's heading without listing a skill.
+    texts = [
+        "You are Codex. Any skills will be listed in the \"## Skills\" section "
+        "under \"### Available skills\".\n\nEach entry includes a name."
+    ]
     user_home = "CODEX_HOME" not in os.environ
     if scenario.get("leak_with_user_home") and user_home:
         texts.append("# AGENTS.md instructions\n\n<INSTRUCTIONS>user rules</INSTRUCTIONS>")

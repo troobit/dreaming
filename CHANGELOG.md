@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `structured_output` setting for an LM Studio backend (Q145). `false` sends no `response_format`, so a reasoning model thinks before it answers; the schema stays in the prompt and every output is still validated. The probe sends the same request. Other harnesses refuse the setting.
 - README with requirements, install, configuration (including which example settings are the author's own and that it enables `auto_apply`), commands, `dream api` requests, responses and error codes, and how to run the tests.
 - `make build` builds the wheel and source distribution into `dist/`.
 - Python and SQLite gotchas in `docs/agent-notes/python.md`.
@@ -22,6 +23,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The `context-weight` lens (version 2) records evidence that context cost a session, such as compaction or running out of context, not the mere presence of a system prompt or skill listing (Q152).
+- An entry id the reader shortened to a unique prefix of at least 8 characters names its entry, so the observation is kept instead of rejected (Q153).
+- Pattern keys that differ only by hyphens or underscores (`long-agents-md` and `long agents md`) form one cluster and match the same pattern, including patterns stored before this change (Q150).
+- The reviewer is given the configured repository names, and a change that names a configured repository by its path is accepted under its name (Q151).
+- A schema failure moves a call to the role's next backend instead of failing the input at once; the input fails only when every backend misses the schema twice (Q148). With `reviewer = [lmstudio, haiku]`, a local slip now reaches Haiku.
+- The report's skipped/failed sessions and rejected observations tables show one row per reason with a count, ignoring entry ids, quoted names, paths and token counts in the reason (Q149).
+- A reply that is only a fenced JSON block (```` ```json … ``` ````) is read from inside the fence. The LM Studio reasoning model without structured output answered this way, which failed reader parts and a whole Review step (Q147).
+- A Codex backend counts as leaking skills only when its prompt lists a skill. Codex 0.171's own prompt names the "### Available skills" heading in a sentence, which made every Codex backend, including Codex on LM Studio, unusable (Q146).
 - Python 3.15 or newer is required. Development, builds and tests use 3.15.2 from `.python-version`, and modules no longer use `from __future__ import annotations` (Q144).
 - Store migrations refuse any statement other than creating a table or index or adding a column, and leave the store unchanged (Q141).
 - A dry run and `dream trial reader` read a private copy of the store and its WAL, so they no longer write the store's `-shm` or checkpoint a killed dream's WAL into it; a store that keeps changing while it is copied fails with `store_busy` (Q142).

@@ -7,6 +7,7 @@ their empty states.
 
 import json
 import re
+import time
 import webbrowser
 from pathlib import Path
 
@@ -252,8 +253,8 @@ def test_statistics_count_sessions_observations_patterns_changes_and_use(db):
     assert cell(stats, "Tokens used") == "1,560 of 2,000,000, partly estimated"
     assert cell(stats, "Running time (minutes)") == "1.5 of 240"
     assert cell(stats, "Partial") == "yes"
-    assert "codex:c</td><td>skipped</td><td>the session could not be parsed" in stats
-    assert "claude:d</td><td>failed</td><td>the reader failed twice" in stats
+    assert "<td>failed</td><td>the reader failed twice</td><td>1</td>" in stats
+    assert "<td>skipped</td><td>the session could not be parsed</td><td>1</td>" in stats
     assert "<td>knowledge</td><td>the item changed since it was read</td>" in stats
     assert (
         "<td>codex</td><td>gpt-5</td><td>1</td><td>1,000</td><td>200</td><td>30.0</td>"
@@ -635,6 +636,97 @@ def test_fetched_titles_are_text_and_only_http_links_are_rendered(db):
     research = section(html, "research")
     assert "Could not be read, skipped." in research
     assert "https://down.example/&lt;x&gt;: timed out" in research
+
+
+def test_skips_failures_and_rejections_are_counted_by_rule_not_listed(db):
+    dream(db)
+    for sid, used in (("a", 2814221), ("b", 2814221), ("c", 2830000)):
+        read_step(
+            db,
+            "codex",
+            sid,
+            "skipped",
+            f"Read share of the token budget used ({used} of 2800000)",
+            parts=0,
+        )
+    for reason in (
+        "entry 8f29aeaf is not in the part read",
+        "entry 0b623cc0 is not in the part read",
+        "the quote does not match entry #2",
+        "the quote does not match entry 02ed3021-90b5-43e4-9bf0-0b22c86f93cc",
+        "lens stalls was not asked for",
+    ):
+        rejection(db, "observation", reason)
+    rejection(db, "operation", "section 'Install' is not in docs/setup.md")
+    rejection(db, "operation", "section 'Use' is not in README.md")
+
+    stats = section(page(db), "statistics")
+    assert stats.count("<td>skipped</td>") == 1
+    assert (
+        "<td>skipped</td><td>Read share of the token budget used (… of …)</td>"
+        "<td>3</td>"
+    ) in stats
+    assert "<td>observation</td><td>entry … is not in the part read</td><td>2</td>" in (
+        stats
+    )
+    assert (
+        "<td>observation</td><td>the quote does not match entry …</td><td>2</td>"
+    ) in stats
+    assert "<td>observation</td><td>lens stalls was not asked for</td><td>1</td>" in (
+        stats
+    )
+    assert "<td>operation</td><td>section … is not in …</td><td>2</td>" in stats
+    assert "8f29aeaf" not in stats
+    assert cell(stats, "Observations rejected") == "5"
+
+
+@pytest.mark.parametrize(
+    ("reason", "rule"),
+    [
+        (
+            "wall-clock limit reached (963.5 of 2400 minutes)",
+            "wall-clock limit reached (… of … minutes)",
+        ),
+        (
+            "a user statement quotes entry #3, said by the assistant (2.9)",
+            "a user statement quotes entry …, said by the assistant (2.9)",
+        ),
+        (
+            "$.observations[3].quote: expected string",
+            "$.observations….quote: expected string",
+        ),
+        (
+            "the output did not match its schema twice on lmstudio: $: expected object",
+            "the output did not match its schema twice on lmstudio: $: expected object",
+        ),
+        ("an edit to specs/a.md names no section", "an edit to … names no section"),
+        ("section 'Use' is not in README.md", "section … is not in …"),
+        (
+            "its evidence spans 2 of the 3 distinct sessions needed",
+            "its evidence spans … of the … distinct sessions needed",
+        ),
+        (
+            "wall-clock limit reached (60.4 of 60 minutes)",
+            "wall-clock limit reached (… of … minutes)",
+        ),
+        (
+            "the item couldn't be read; it's gone",
+            "the item couldn't be read; it's gone",
+        ),
+        ("$.observations.kind: must be one of", "$.observations.kind: must be one of"),
+        (None, "no reason recorded"),
+    ],
+)
+def test_reason_rule_keeps_the_rule_and_drops_the_instance(reason, rule):
+    assert sections.reason_rule(reason) == rule
+
+
+def test_reason_rule_stays_fast_on_long_text():
+    """A model chooses parts of a reason; long text must not take seconds."""
+    for text in ("a-" * 25_000, "a " * 25_000, "ab1" * 17_000, "x/" * 25_000):
+        started = time.perf_counter()
+        sections.reason_rule(text)
+        assert time.perf_counter() - started < 0.5
 
 
 MARK = '<img src=x onerror="alert(1)">'

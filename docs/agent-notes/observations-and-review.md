@@ -46,3 +46,20 @@ Tasks 15–19 of `specs/dreaming/tasks.md`: `redact.py`, `observe.py` (gate, Rea
 
 - `tests/dreamkit.py`: `ScriptedModel(answer)` parses the prompt's data block and answers per role; `dream(...)` runs Read and Review with local stand-ins for research and author.
 - The review-level shuffle property passes even if `review.cluster` stops sorting, because `knowledge.counted_observations` orders rows by date and id; the cluster-level property in `test_read.py` is the one that catches an unsorted cluster.
+
+## Key normalisation and repository names (Q150, Q151)
+
+- `observe.normalise_key` lower-cases, strips the lens prefix (before folding, because lens ids contain hyphens), then reads `-`/`_` as spaces. Review re-normalises stored `patterns.key` when building `by_key`, so patterns created under the older rule still match; the oldest pattern (`created_at`, then id) wins a shared key, because ids are hashes. `review.cluster_ref` normalises the key part of a `lens/key` ref the reviewer returns (in `assign` and `resolve`), so hyphenated echoes and answers replayed from before Q150 still name the shown cluster.
+- Synonyms (`extensive` vs `long`, `loaded` or not) are not merged by the program; only the reviewer's `pattern_merges` can do that.
+- `roles.reviewer_input` puts `repositories` (sorted names, never paths) first in the data and in the sizing frame. `review.repository_name` maps a configured repository's path (after `expanduser`, trailing slash ignored by `Path`) to its name before `check_change`; anything else is rejected as before.
+
+## Shortened entry ids (Q153)
+
+- `observe.find_entry` resolves `entry_id` and `outcome_entry_id`: exact id first, then the only entry in the part whose id starts with the given id (at least `MIN_ID_PREFIX` = 8 characters) and continues with a non-alphanumeric character, so numbered ids (`item_1`, `item_10`) never match each other; an `outcome_entry_id` has no quote check, so a looser rule could invent a `user_confirmed` outcome. The stored observation uses the resolved entry, so `entry.location` and the evidence id are the full id.
+- Why: the local 8-bit reader writes the first 8 characters of Claude UUID entry ids. In dream-20261124-113821-3cd2 that was all 28 "not in the part read" rejections.
+
+## Lens wording (Q152)
+
+- A lens that can match something present in every session (system prompts, AGENTS.md, skill listings) produces one observation per session and floods Review. `context-weight` version 2 asks for evidence of a cost instead; the report's inventory measures standing instruction size deterministically.
+- To compare lens texts on the local model, `dream trial reader --backend lmstudio --instructions <dir>` with the same selection flags for both arms; `--json` gives totals only, so count observations per lens from the raw outputs.
+- Instructions are read from the configured instructions repository's default branch (`~/repos/dreaming`, `main`), so a lens or role-prompt change takes effect only once merged there.

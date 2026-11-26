@@ -219,6 +219,17 @@ def test_codex_skills_that_cannot_be_removed_block_the_backend(isolated_home, fa
     assert not [c for c in fakes.calls("codex") if c["argv"][:1] == ["exec"]]
 
 
+def test_codex_naming_the_skills_heading_without_a_skill_is_not_a_leak(
+    isolated_home, fakes
+):
+    """Codex 0.171's base prompt quotes "### Available skills" in a sentence (Q146)."""
+    home, cfg = _config(isolated_home)
+    fakes.scenario()
+    result = probe.probe_backend(home, cfg, "codex")
+    assert "skills" not in result.leaks
+    assert result.usable
+
+
 def test_codex_spawn_agent_is_enforced_by_killing_the_call(isolated_home, fakes):
     home, cfg = _config(isolated_home)
     fakes.scenario(agent_tool=True)

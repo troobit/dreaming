@@ -548,6 +548,14 @@ def test_reviewer_input_holds_summaries_and_evidence_ids_never_transcripts(shipp
     assert "context context context" not in rendered
 
 
+def test_reviewer_input_names_the_configured_repositories(shipped):
+    """A change must name one of them; the reviewer is told which (Q151)."""
+    cfg = two_backends(repositories={"zeta": {"path": "/z"}, "alpha": {"path": "/a"}})
+    data = roles.reviewer_input(cfg, shipped.roles["reviewer"], new=[], existing=[])
+    assert data["repositories"] == ["alpha", "zeta"]
+    assert "/z" not in json.dumps(data)
+
+
 def test_reviewer_input_fits_and_reserves_room_for_new_clusters(shipped):
     cfg = two_backends()
     reviewer = shipped.roles["reviewer"]

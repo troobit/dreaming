@@ -427,8 +427,8 @@ class Runner:
         self.wall = WallClock(spent, self.clock.monotonic)
         self.budget = Budget(conn, run_id, cfg["budget"], self.wall)
         self.dispatcher = Dispatcher(cfg["thresholds"])
-        # Steps whose input failed, by the backend it failed on; given another
-        # chance when the breaker disables that backend.
+        # Steps whose input failed, with the backends that failed it; pending
+        # again once the breaker has disabled all of them (Q148).
         self.failed_on: dict[str, set[str]] = {}
         self.stopping = False
 
@@ -522,9 +522,12 @@ class Runner:
             prepared = phase.prepare(Context(self, step), step)
         except Partial:
             steps.finish(self.conn, self.run_id, step.key, "pending")
+            # The trip that left no backend may also have disabled the last
+            # backend that failed an earlier input of this role.
+            self._retry_tripped()
             raise
         except InputFailed as failed:
-            self.failed_on.setdefault(failed.backend, set()).add(step.key)
+            self.failed_on[step.key] = set(failed.missed)
             with store.transaction(self.conn):
                 record = getattr(phase, "failed", None)
                 if record is not None:
@@ -543,13 +546,19 @@ class Runner:
         log(f"{step.key} {outcome.state}")
 
     def _retry_tripped(self) -> None:
-        """Inputs that failed on a backend the breaker has since disabled are
-        pending again, for the role's next backend (design, Roles and calls)."""
+        """An input is pending again once the breaker has disabled every backend
+        that failed it, so the failure is put down to the backends and a resume
+        tries it afresh. An input that a still-usable backend failed stays
+        failed: it already had its two attempts there (Q148)."""
         while self.dispatcher.tripped:
             backend = self.dispatcher.tripped.pop()
-            for key in sorted(self.failed_on.pop(backend, ())):
-                steps.finish(self.conn, self.run_id, key, "pending")
-                log(f"{key} pending again: {backend} is disabled")
+            for key, missed in sorted(self.failed_on.items()):
+                if backend in missed and missed <= self.dispatcher.disabled:
+                    del self.failed_on[key]
+                    steps.finish(self.conn, self.run_id, key, "pending")
+                    log(
+                        f"{key} pending again: every backend that failed it is disabled"
+                    )
 
     def _check_blocked(self) -> None:
         blocked = [

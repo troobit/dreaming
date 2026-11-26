@@ -77,10 +77,15 @@ may_propose = ["change", "knowledge"]
 
 [[lens]]
 id = "context-weight"
-version = 1
-look_for = """Context spent on instructions and tool schemas: long system prompts, \
-skill listings or tool definitions before the first request, and sessions \
-that ran out of context or were compacted early."""
+version = 2
+look_for = """Context pressure: evidence that context cost the session something. \
+Record a session that ran out of context or was compacted, instructions or a \
+tool or skill listing shown with a size the session itself states, the user \
+or assistant remarking on context size or truncation, and work cut short or \
+degraded for lack of context. A system prompt, AGENTS.md, skill listing or \
+tool definitions merely being present is not evidence; never quote them for \
+that alone, as their size is measured separately. An entry marked truncated \
+in this input is not evidence either."""
 may_propose = ["change"]
 
 [[lens]]

@@ -277,7 +277,15 @@ def reviewer_input(
         "patterns_by_lens": dict.fromkeys(lenses, len(existing)),
         "run_records": len(records),
     }
-    frame = {"new_clusters": [], "patterns": [], "run_records": [], "omitted": bound}
+    # The configured repositories, so a change names one of them (Q151).
+    repositories = sorted(cfg["repositories"])
+    frame = {
+        "repositories": repositories,
+        "new_clusters": [],
+        "patterns": [],
+        "run_records": [],
+        "omitted": bound,
+    }
     room = input_tokens(cfg, "reviewer", role.prompt(frame)) * 4
     share = cfg["thresholds"]["new_cluster_share"]
 
@@ -289,6 +297,7 @@ def reviewer_input(
     for summary in existing[len(patterns) :]:
         left[summary.lens] = left.get(summary.lens, 0) + 1
     return {
+        "repositories": repositories,
         "new_clusters": clusters,
         "patterns": patterns,
         "run_records": kept_records,

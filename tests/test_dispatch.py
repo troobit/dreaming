@@ -16,6 +16,7 @@ from dreaming.backends import (
     BackendError,
     CallResult,
     estimate_tokens,
+    parse_reply,
     run_process,
     usage_limit_reset,
 )
@@ -134,15 +135,101 @@ def test_validation_does_not_depend_on_the_backend_option(dream, db):
     assert calls(db) == [("a", "invalid"), ("a", "ok")]
 
 
-def test_two_schema_failures_fail_the_input_and_keep_the_backend(dream, db):
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '```json\n{"value": 4}\n```',
+        '\n\n```json\n{\n  "value": 4\n}\n```\n',
+        '```\n{"value": 4}```',
+    ],
+)
+def test_a_reply_that_is_one_fenced_block_is_read_inside_the_fence(reply):
+    """A model without structured output often fences its JSON (Q147)."""
+    assert parse_reply(reply) == {"value": 4}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        'Here it is:\n```json\n{"value": 4}\n```',
+        '```json\n{"value": 4}\n```\nand one more thing',
+        '```json\n{"value": 4\n```',
+    ],
+)
+def test_fenced_text_that_is_not_only_json_stays_text(reply):
+    assert parse_reply(reply) == reply
+
+
+def test_a_crlf_fenced_reply_is_read_inside_the_fence():
+    assert parse_reply('```json\r\n{"value": 4}\r\n```\r\n') == {"value": 4}
+
+
+def test_a_number_past_the_digit_limit_is_text_not_a_crash():
+    """json.loads raises a plain ValueError here, not JSONDecodeError."""
+    huge = '{"value": ' + "9" * 5000 + "}"
+    assert parse_reply(huge) == huge
+    assert parse_reply(f"```json\n{huge}\n```") == f"```json\n{huge}\n```"
+
+
+def test_two_schema_failures_move_the_input_to_the_next_backend(dream, db):
     a = Scripted("a", [{"wrong": 1}, {"value": "seven"}])
-    b = Scripted("b")
+    b = Scripted("b", [{"value": 9}])
     assert dream(a, b, count=2) == "complete"
+    assert step_states(db) == {"read:1": "done", "read:2": "done"}
+    assert results(db) == {"read:1": "[9]", "read:2": "[3]"}
+    # The input moved on; the backend did not fail. The next input uses it again.
+    assert calls(db) == [("a", "invalid"), ("a", "invalid"), ("b", "ok"), ("a", "ok")]
+
+
+def test_an_input_fails_when_every_backend_misses_the_schema(dream, db):
+    a = Scripted("a", [{"wrong": 1}, {"wrong": 2}])
+    b = Scripted("b", [{"wrong": 3}, {"wrong": 4}])
+    assert dream(a, b, count=2, breaker_k=3) == "complete"
     assert step_states(db) == {"read:1": "failed", "read:2": "done"}
-    assert "did not match" in step_reasons(db)["read:1"]
-    # The input failed; the backend did not. The next input still uses it.
-    assert calls(db) == [("a", "invalid"), ("a", "invalid"), ("a", "ok")]
-    assert b.prompts == []
+    reason = step_reasons(db)["read:1"]
+    assert "did not match its schema twice on a" in reason
+    assert "did not match its schema twice on b" in reason
+    assert calls(db)[:4] == [("a", "invalid")] * 2 + [("b", "invalid")] * 2
+
+
+def test_a_failure_names_the_next_backend_when_it_was_unavailable(dream, db):
+    a = Scripted("a", [{"wrong": 1}, {"wrong": 2}])
+    b = Scripted("b", [BackendError("down"), BackendError("down")])
+    assert dream(a, b) == "complete"
+    assert step_states(db) == {"read:1": "failed"}
+    reason = step_reasons(db)["read:1"]
+    assert "did not match its schema twice on a" in reason
+    assert "b is unavailable: down" in reason
+
+
+def test_a_failed_input_is_not_sent_back_to_a_backend_that_missed_it(dream, db):
+    """read:1 misses on a and b. b's breaker trips later, but a is still usable
+    and already missed read:1 twice, so read:1 stays failed (Q148)."""
+    bad = {"wrong": 0}
+    a = Scripted("a", [bad, bad, {"value": 1}, bad, bad, {"value": 2}])
+    b = Scripted("b", [bad, bad, bad])
+    assert dream(a, b, count=4, breaker_k=3) == "complete"
+    assert step_states(db) == {
+        "read:1": "failed",
+        "read:2": "done",
+        "read:3": "failed",
+        "read:4": "done",
+    }
+    # Six calls on a, three on b; none repeats read:1.
+    assert len(a.prompts) == 6
+    assert len(b.prompts) == 3
+
+
+def test_a_failed_input_is_pending_again_once_every_backend_that_missed_it_trips(
+    dream, db
+):
+    """read:1 misses on a and b; read:2 trips both, so no backend is left. The
+    run ends partial and read:1 is pending for the resume (Q148)."""
+    bad = {"wrong": 0}
+    a = Scripted("a", [bad, bad, bad])
+    b = Scripted("b", [bad, bad, bad])
+    assert dream(a, b, count=2, breaker_k=3) == "partial"
+    assert step_states(db) == {"read:1": "pending", "read:2": "pending"}
 
 
 # Transport failures and fallback (5.3)
@@ -170,15 +257,23 @@ def test_the_next_backend_gets_its_own_single_retry(dream, db):
 @pytest.mark.parametrize(
     ("script", "expected"),
     [
-        # The last failure decides: a transport failure says nothing about the
-        # input, so the call moves on; a schema failure fails the input.
-        ([{"wrong": 1}, BackendError("down")], {"read:1": "done"}),
-        ([BackendError("down"), {"wrong": 1}], {"read:1": "failed"}),
+        # The last failure decides: a transport failure makes `a` unavailable
+        # for the run; a schema failure moves only this input on, so read:2
+        # goes back to `a`.
+        (
+            [{"wrong": 1}, BackendError("down")],
+            [("a", "invalid"), ("a", "error"), ("b", "ok"), ("b", "ok")],
+        ),
+        (
+            [BackendError("down"), {"wrong": 1}],
+            [("a", "error"), ("a", "invalid"), ("b", "ok"), ("a", "ok")],
+        ),
     ],
 )
 def test_mixed_failures_are_decided_by_the_last_one(dream, db, script, expected):
-    assert dream(Scripted("a", script), Scripted("b")) == "complete"
-    assert step_states(db) == expected
+    assert dream(Scripted("a", script), Scripted("b"), count=2) == "complete"
+    assert step_states(db) == {"read:1": "done", "read:2": "done"}
+    assert calls(db) == expected
 
 
 def test_no_backend_left_saves_progress_and_ends_partial(dream, db):
@@ -206,10 +301,10 @@ def test_breaker_k_schema_failures_in_a_row_disable_the_backend(dream, db):
     a = Scripted("a", [{"wrong": 1}, {"wrong": 2}, {"wrong": 3}])
     b = Scripted("b", [{"value": 20}, {"value": 10}])
     assert dream(a, b, count=2, breaker_k=3) == "complete"
-    # read:1 failed on a; read:2's failure was a's third in a row, so a is off
-    # for the run, read:2 moved to b, and read:1 got another chance on b.
+    # read:1 missed the schema twice on a and moved to b; read:2's failure was
+    # a's third in a row, so a is off for the run and read:2 moved to b too.
     assert step_states(db) == {"read:1": "done", "read:2": "done"}
-    assert results(db) == {"read:2": "[20]", "read:1": "[10]"}
+    assert results(db) == {"read:1": "[20]", "read:2": "[10]"}
     assert len(a.prompts) == 3
 
 
