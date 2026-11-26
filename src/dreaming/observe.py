@@ -41,10 +41,12 @@ def verify(quote: str, text: str) -> bool:
 
 
 def normalise_key(key: str, lens: str) -> str:
-    """A pattern key compared across sessions: lower case, single spaces and no
-    leading lens id (design, Review and knowledge)."""
+    """A pattern key compared across sessions: lower case, no leading lens id,
+    and hyphens and underscores read as spaces, so `long-agents-md` and
+    `long agents md` are one key (design, Review and knowledge; Q150)."""
     key = normalise(key).lower()
-    return re.sub(rf"^{re.escape(lens.lower())}\s*[:/-]\s*", "", key)
+    key = re.sub(rf"^{re.escape(lens.lower())}\s*[:/-]\s*", "", key)
+    return normalise(re.sub(r"[-_]+", " ", key))
 
 
 def evidence_id(*parts: object) -> str:
@@ -99,15 +101,43 @@ class Observation:
     pattern_key: str
 
 
+# The shortest prefix of an entry id accepted for an id the reader shortened.
+MIN_ID_PREFIX = 8
+
+
+def find_entry(
+    entries: Mapping[str, SourceEntry], entry_id: str | None
+) -> SourceEntry | None:
+    """The entry an id names: exactly, or as the only entry in the part whose id
+    starts with it followed by a separator, as `589a510b` names
+    `589a510b-0d4e-…`. The local reader shortens UUID entry ids to their first
+    8 characters, which otherwise lost the observation (Q153). A prefix that
+    continues with a letter or digit (`item_1` of `item_10`) names nothing."""
+    if not entry_id:
+        return None
+    found = entries.get(entry_id)
+    if found is not None or len(entry_id) < MIN_ID_PREFIX:
+        return found
+    matches = [
+        entry
+        for key, entry in entries.items()
+        if len(key) > len(entry_id)
+        and key.startswith(entry_id)
+        and not key[len(entry_id)].isalnum()
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _outcome(
     raw: Mapping, entries: Mapping[str, SourceEntry]
 ) -> tuple[str, str | None]:
     """The outcome and the entry showing it, or `unknown` when that entry is not
     the user's or a check's (13.1)."""
-    outcome, shown_by = raw["outcome"], raw["outcome_entry_id"]
-    entry = entries.get(shown_by) if shown_by else None
+    outcome = raw["outcome"]
+    entry = find_entry(entries, raw["outcome_entry_id"])
     if outcome == "unknown" or entry is None:
         return "unknown", None
+    shown_by = entry.location
     by_user = entry.role == "user"
     allowed = {
         "user_confirmed": by_user,
@@ -125,7 +155,7 @@ def gate(
     `entries` are those of the part the reader saw; `lenses` the lens ids it was
     asked to read under, with their versions.
     """
-    entry = entries.get(raw["entry_id"])
+    entry = find_entry(entries, raw["entry_id"])
     if entry is None:
         raise Rejected(f"entry {raw['entry_id']} is not in the part read")
     if raw["lens"] not in lenses:
@@ -578,7 +608,7 @@ def trial_reader(
             seen = {entry.location: entries[entry.location] for entry in part}
             for raw in result.output["observations"]:
                 totals["observations"] += 1
-                entry = seen.get(raw["entry_id"])
+                entry = find_entry(seen, raw["entry_id"])
                 if entry is not None and verify(raw["quote"], entry.text):
                     totals["quote_matches"] += 1
                 try:

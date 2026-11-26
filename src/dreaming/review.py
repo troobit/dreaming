@@ -16,6 +16,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 
 from dreaming import adopt, budget, config, effect, knowledge, roles, sessions, steps
 from dreaming.errors import Rejected
@@ -47,6 +48,28 @@ class Cluster:
     def ref(self) -> str:
         """How the reviewer names the cluster."""
         return f"{self.lens}/{self.key}"
+
+
+def cluster_ref(ref: str) -> str:
+    """A reviewer's `lens/key` reference with its key normalised as shown
+    clusters' keys are, so `preferences/long-agents-md` names the cluster shown
+    as `preferences/long agents md` (Q150). A pattern id has no `/` and is
+    returned unchanged."""
+    lens, slash, key = ref.partition("/")
+    return f"{lens}/{normalise_key(key, lens)}" if slash else ref
+
+
+def repository_name(cfg: dict, repo: str | None) -> str | None:
+    """The configured repository a reviewer's `repo` names: the name itself, or
+    a configured repository's path, as a model may give the project path
+    instead (Q151). Anything else is returned unchanged and is rejected."""
+    if not repo or repo in cfg["repositories"]:
+        return repo
+    wanted = Path(repo).expanduser()
+    for name, entry in sorted(cfg["repositories"].items()):
+        if Path(entry["path"]).expanduser() == wanted:
+            return name
+    return repo
 
 
 def _by_date(rows: Iterable[Mapping]) -> list:
@@ -304,9 +327,15 @@ class ReviewPhase:
             )
             if wanted(row["lens"])
         }
+        # Stored keys are normalised again, so patterns created before a change
+        # to `normalise_key` still match; the oldest pattern wins a shared key.
         by_key: dict[tuple[str, str], str] = {}
-        for pattern in patterns.values():
-            by_key.setdefault((pattern["lens"], pattern["key"]), pattern["id"])
+        oldest_first = sorted(
+            patterns.values(), key=lambda p: (p["created_at"] or "", p["id"])
+        )
+        for pattern in oldest_first:
+            key = normalise_key(pattern["key"], pattern["lens"])
+            by_key.setdefault((pattern["lens"], key), pattern["id"])
 
         automatic: dict[str, str] = {}
         members: dict[str, list] = {pid: [] for pid in patterns}
@@ -498,6 +527,7 @@ class _Applier:
         pattern, or an existing pattern after any merge."""
         if not ref:
             return None
+        ref = cluster_ref(ref)
         if ref in self.assigned:
             return self.assigned[ref]
         ref = self.merged.get(ref, ref)
@@ -532,7 +562,7 @@ class _Applier:
         """Every shown cluster joins the pattern the reviewer named, or a new one
         the program creates; clusters not shown stay for a later review."""
         for assignment in assignments:
-            ref, target = assignment["cluster"], assignment["pattern_id"]
+            ref, target = cluster_ref(assignment["cluster"]), assignment["pattern_id"]
             if ref not in self.r.clusters:
                 reason = "no such new cluster was shown"
             elif ref in self.assigned:
@@ -678,8 +708,9 @@ class _Applier:
         ).fetchone()
         if earlier is not None:
             raise Rejected(f"the pattern already has candidate {earlier[0]}")
+        repo = repository_name(self.cfg, candidate["repo"])
         if proposal == "change":
-            self.check_change(pattern_id, candidate["repo"], evidence)
+            self.check_change(pattern_id, repo, evidence)
         else:
             row = self.conn.execute(
                 "SELECT id, disposition FROM learning WHERE pattern_id = ?",
@@ -701,7 +732,7 @@ class _Applier:
                 self.run_id,
                 pattern_id,
                 proposal,
-                candidate["repo"] if proposal == "change" else None,
+                repo if proposal == "change" else None,
                 candidate["summary"],
                 json.dumps(sorted(set(evidence))),
                 positions.get(pattern_id),

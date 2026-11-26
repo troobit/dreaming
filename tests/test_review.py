@@ -422,6 +422,91 @@ def test_a_new_cluster_can_carry_an_item_in_the_same_review(db, cfg):
     assert tuple(row) == ("active", created[0])
 
 
+def test_keys_that_differ_only_by_hyphens_share_a_cluster_and_a_pattern(db, cfg):
+    """The local reader wrote one idea as `long-agents-md` and `long agents md`
+    in different sessions; they are one cluster (Q150)."""
+    spread(db, "h", "long-agents-md_before-first-request", 2)
+    spread(db, "s", "Long agents md before first request", 2)
+    model = reviewer({})
+    run_review(db, cfg, model)
+    (data,) = model.of("reviewer")
+    assert [c["key"] for c in data["new_clusters"]] == [
+        "preferences/long agents md before first request"
+    ]
+    assert db.execute("SELECT COUNT(*) FROM patterns").fetchone()[0] == 1
+
+
+def test_a_cluster_ref_returned_with_hyphens_names_the_shown_cluster(db, cfg):
+    """A reviewer that echoes `long agents md` as `long-agents-md`, or an answer
+    stored before Q150 and replayed on resume, still assigns the cluster."""
+    spread(db, "h", "long agents md", 2)
+    model = reviewer(
+        {
+            "assignments": [
+                {
+                    "cluster": "preferences/long-agents-md",
+                    "pattern_id": None,
+                    "reason": "",
+                }
+            ]
+        }
+    )
+    run_review(db, cfg, model)
+    assert rejections(db, "assignment") == []
+    assert db.execute("SELECT COUNT(*) FROM patterns").fetchone()[0] == 1
+
+
+def test_the_oldest_pattern_wins_a_key_shared_after_normalising(db, cfg):
+    db.execute(
+        "INSERT INTO patterns (id, key, lens, created_at) VALUES"
+        " ('p-a-newer', 'long agents md', 'preferences', '2026-11-20'),"
+        " ('p-z-older', 'long-agents-md', 'preferences', '2026-10-01')"
+    )
+    spread(db, "n", "long agents md", 2)
+    run_review(db, cfg, reviewer({}))
+    assigned = {row[0] for row in db.execute("SELECT pattern_id FROM observations")}
+    assert assigned == {"p-z-older"}
+
+
+def test_an_older_pattern_key_still_matches_after_normalisation_changed(db, cfg):
+    pattern(db, "p-old", "long-agents-md-before-first-request")
+    ids = spread(db, "n", "long agents md before first request", 3)
+    run_review(db, cfg, reviewer({}))
+    assigned = {row[0] for row in db.execute("SELECT pattern_id FROM observations")}
+    assert assigned == {"p-old"}
+    assert len(ids) == 3
+
+
+@pytest.mark.parametrize(
+    ("repo", "stored"),
+    [
+        ("agentic", "agentic"),
+        ("/work/agentic", "agentic"),
+        ("/work/agentic/", "agentic"),
+    ],
+)
+def test_a_change_may_name_its_repository_by_path(db, cfg, repo, stored):
+    """The local reviewer named the project path, not the configured name (Q151)."""
+    pattern(db, "p-uv", "prefers uv")
+    ids = spread(db, "u", "prefers uv", 3, pattern_id="p-uv")
+    spread(db, "n", "new", 1)  # a new cluster, so the reviewer is asked
+    run_review(db, cfg, reviewer({"candidates": [candidate("p-uv", ids, repo=repo)]}))
+    (row,) = db.execute("SELECT repo FROM candidates")
+    assert row["repo"] == stored
+
+
+def test_a_change_for_an_unconfigured_path_is_still_rejected(db, cfg):
+    pattern(db, "p-uv", "prefers uv")
+    ids = spread(db, "u", "prefers uv", 3, pattern_id="p-uv")
+    spread(db, "n", "new", 1)
+    model = reviewer({"candidates": [candidate("p-uv", ids, repo="/work/other")]})
+    run_review(db, cfg, model)
+    assert db.execute("SELECT COUNT(*) FROM candidates").fetchone()[0] == 0
+    assert "/work/other is not a configured repository" in [
+        r["reason"] for r in rejections(db, "candidate")
+    ]
+
+
 # Candidates and follow-up steps (4.5, 9.13, 9.14, 11.3)
 
 
