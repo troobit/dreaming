@@ -42,9 +42,21 @@ researcher = [
 author = ["read", "grep", "glob", "edit", "write"]
 
 # Backends: a harness (claude, codex) or a direct LM Studio model for tool-free roles.
-[backends.claude]
+# One Claude backend per model, named for it, so a role list says which model
+# does the work.
+[backends.haiku]     # fast and cheap: high-volume extraction
+harness = "claude"
+model = "haiku"
+context_tokens = 200000
+
+[backends.sonnet]    # agentic tool use; the fallback for the other two
 harness = "claude"
 model = "sonnet"
+context_tokens = 200000
+
+[backends.opus]      # strongest judgment: patterns and changes
+harness = "claude"
+model = "opus"
 context_tokens = 200000
 
 [backends.codex-local]
@@ -61,11 +73,27 @@ context_tokens = 32768
 # structured_output = false   # for a reasoning model: lets it think before the JSON
 
 # Per-role fallback lists; inputs are sized for the smallest context listed (5.2).
+# The reader makes most of the calls; Haiku takes a part too large for the local
+# context (Q155). Two transport failures on LM Studio (server stopped, model
+# unloaded) make it unavailable for the rest of the run, so the remaining
+# reading then goes to Haiku and counts against the budget.
 [roles.reader]
-backends = ["lmstudio", "claude"]
+backends = ["lmstudio", "haiku"]
 
 [roles.researcher]
-backends = ["claude", "codex-local"]
+backends = ["sonnet", "codex-local"]
+
+# Claude models only, each role on the model that fits its work:
+#   reader     = ["haiku", "sonnet"]  # nearly all tokens; a quote that does not
+#                                     # match its session is rejected, so a cheaper
+#                                     # reader costs recall, not correctness
+#   reviewer   = ["opus", "sonnet"]   # which clusters are patterns worth a change
+#   researcher = ["sonnet", "opus"]   # tool-driven checks of repositories and the web
+#   author     = ["opus", "sonnet"]   # edits that auto_apply may merge
+#   replayer   = ["opus", "sonnet"]   # the model your working sessions run on
+# On a subscription, set max_usage_wait_minutes = 300 and
+# fallback_on_usage_limit = false so a usage limit waits instead of moving a
+# role to its fallback for the rest of the run.
 
 # Local or cloud, by recorded provider or model; earlier rules win (2.2).
 [[classification.rules]]

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Session notes on reading the whole corpus (`dream run --reread --sessions N`), leaving LM Studio's server log out with an empty `APSIS_LMSTUDIO_LOG_DIR`, and `dream run` resuming an unfinished dream instead of starting a new one.
 - Lenses `output-styles` (common output and visible UI/UX requests that could become a skill, script or command) and `dry` (repetition across codebases and context, including steps that spent budget without result), each version 1 and able to propose a change, knowledge or learning.
 - Lens `repository-overlap` (version 1): work in one repository that duplicates or depends on another (copied, ported or symlinked code, configuration, templates or data, a capability rebuilt, two tools compared), naming both repositories and the capability. A reader sees one session at a time, so this is how overlap between repositories reaches review.
 - `structured_output` setting for an LM Studio backend (Q145). `false` sends no `response_format`, so a reasoning model thinks before it answers; the schema stays in the prompt and every output is still validated. The probe sends the same request. Other harnesses refuse the setting.
@@ -25,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The example config names one Claude backend per model (`haiku`, `sonnet`, `opus`) instead of a single `claude` backend. The reader falls back from LM Studio to Haiku and the researcher uses Sonnet, and a commented Claude-only layout gives each role its model with the subscription usage-limit settings.
 - An input longer than a backend's loaded context fails that input, or moves it to the role's next backend, instead of making the backend unavailable (Q155). One oversized reader part on LM Studio, the reader's only backend, had ended a dream partial with 20 of 50 sessions unread.
 - Inputs are sized as if a token held 3 bytes, not the estimate's 4, so a reader part of a session full of digits and ids no longer overflows a local model's context and ends the dream (Q154). Sessions read in about a third more parts; usage estimates and the `dream api` estimator are unchanged.
 - The `context-weight` lens (version 2) records evidence that context cost a session, such as compaction or running out of context, not the mere presence of a system prompt or skill listing (Q152).
