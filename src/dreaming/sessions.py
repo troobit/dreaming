@@ -12,6 +12,7 @@ reader-sized parts.
 
 import json
 import os
+import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -303,9 +304,20 @@ def _block_text(block: dict) -> str:
     return ""
 
 
+# A run of base64 this long is encoded data, usually a screenshot inside a
+# tool result; a reader cannot read it, so it costs tokens and yields nothing
+# (Q156). The shortest screenshot seen in a session was over 250,000 characters.
+BASE64_RUN = re.compile(r"[A-Za-z0-9+/]{1000,}={0,2}")
+
+
+def _omit_base64(match: re.Match[str]) -> str:
+    return f"[dreaming: {len(match.group())} characters of base64 omitted]"
+
+
 def entry_text(entry: Entry) -> str:
     """The entry as the reader sees it, and as quotes are verified against (6.2)."""
-    return "\n".join(filter(None, map(_block_text, entry.content)))
+    text = "\n".join(filter(None, map(_block_text, entry.content)))
+    return BASE64_RUN.sub(_omit_base64, text)
 
 
 def _source_truncated(entry: Entry) -> bool:

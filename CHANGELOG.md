@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The example config names one Claude backend per model (`haiku`, `sonnet`, `opus`) instead of a single `claude` backend. The reader falls back from LM Studio to Haiku and the researcher uses Sonnet, and a commented Claude-only layout gives each role its model with the subscription usage-limit settings.
+- The reader no longer receives base64 data (Q156): a run of 1000 or more base64 characters, such as a screenshot in a tool result, becomes `[dreaming: N characters of base64 omitted]`. The newest spadre session shrank from 7.4 MB to 0.93 MB of reader text.
 - An input longer than a backend's loaded context fails that input, or moves it to the role's next backend, instead of making the backend unavailable (Q155). One oversized reader part on LM Studio, the reader's only backend, had ended a dream partial with 20 of 50 sessions unread.
 - Inputs are sized as if a token held 3 bytes, not the estimate's 4, so a reader part of a session full of digits and ids no longer overflows a local model's context and ends the dream (Q154). Sessions read in about a third more parts; usage estimates and the `dream api` estimator are unchanged.
 - The `context-weight` lens (version 2) records evidence that context cost a session, such as compaction or running out of context, not the mere presence of a system prompt or skill listing (Q152).

@@ -12,6 +12,12 @@ Covers `sessions.py` selection/recording/registration (tasks 6, 7) and the forge
 - Whole corpus: `dream run --reread --sessions N` with N above the corpus size. `--reread` makes the selection explicit, so processed sessions are read from their start (and `failed` ones retried); `budget.sessions` (default 50) otherwise caps the newest-first walk. A session with any entry in the last `thresholds.recent_window_minutes` (default 60) is passed over, including the Claude Code session that starts the dream; lower the window in the config to include it. A dry run opens every candidate document: the 2026-11-26 whole corpus (7,356 sessions) took 28 minutes.
 - LM Studio's server log is listed as one session per request or thread: 6,401 of those 7,356, mostly truncated copies of Codex-on-LM-Studio traffic. To leave it out, start with `APSIS_LMSTUDIO_LOG_DIR=` (empty) in the environment; the detached child inherits it, and the planner selects only once, so a resume does not need it. An empty `apsis.lmstudio_log_dir` in the config does not do this: dreaming then passes no flag and apsis uses its default directory. Sessions with observations that the listing no longer holds are marked `unavailable` until a later dream lists them again.
 - `dream run` resumes an unfinished (`running`, `waiting`, `interrupted`) dream instead of starting a new one; a paused dream must be resumed to the end or `dream discard`ed before a different dream can start.
+- `--project` takes one path, and there is no selector for a skill: a dream focused on a skill reads the projects where it was built or used. To find those, grep `~/.claude/projects/*/*.jsonl` for `<command-name>/<skill></command-name>` or `"skill":"<skill>"`.
+
+## Reader text (`sessions.entry_text`)
+
+- Tool results arrive from apsis as one string, with Claude Code screenshots inside as base64 JSON (`"source":{"data":"iVBOR…"}`). `entry_text` replaces every base64 run of 1000+ characters with `[dreaming: N characters of base64 omitted]` (Q156). Before this, the spadre session that ran `/present` sent the reader 7.4 MB of text, 7.0 MB of it tool results; now it sends 0.93 MB.
+- To size a session the way the reader sees it, load it with `sessions.Apsis.from_config(config.load_config(home), home).session(source, id)` and sum `entry_text` bytes; divide by 3 for a token count that is safe to plan with (Q154). Run it from `~/.dreaming` under `uv run --project ~/repos/dreaming` to use the checkout.
 
 ## Recording
 

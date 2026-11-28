@@ -435,6 +435,25 @@ def test_entry_text_renders_every_block_kind():
     assert "counters" not in text and "hologram" not in text
 
 
+def test_entry_text_omits_base64_data():
+    image = "iVBORw0KGgo" + "A" * 4000 + "=="
+    result = json.dumps([{"source": {"data": image, "media_type": "image/png"}}])
+    entry = sessions.Entry(
+        index=0,
+        role="user",
+        content=[{"type": "tool_result", "content": f"Saved.\n{result}"}],
+    )
+    text = sessions.entry_text(entry)
+    assert image not in text
+    assert "Saved." in text and "image/png" in text
+    assert f"[dreaming: {len(image)} characters of base64 omitted]" in text
+    # Shorter runs, such as a commit hash or a token, stay as they are.
+    short = sessions.Entry(
+        index=0, role="user", content=[{"type": "text", "text": "a" * 999}]
+    )
+    assert sessions.entry_text(short) == "a" * 999
+
+
 # Source availability (13.7)
 
 
