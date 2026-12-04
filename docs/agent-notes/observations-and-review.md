@@ -65,3 +65,16 @@ Tasks 15–19 of `specs/dreaming/tasks.md`: `redact.py`, `observe.py` (gate, Rea
 - Instructions are read from the configured instructions repository's default branch (`~/repos/dreaming`, `main`), so a lens or role-prompt change takes effect only once merged there.
 - A lens's `projects` list is matched per session by `Lens.applies`, which compares the session's absolute repository root exactly (`value in allowed`) and never expands `~`. `sessions.scope_lenses` does expand it, so a lens with `projects = ["~/repos/x"]` passes the scope filter but is never applied to any session. Use absolute paths, or leave the lens unrestricted and scope the dream with `--project` (as `repository-overlap` does). Found by reading the code on 2026-11-26; not fixed.
 - The reader sees one session at a time, so overlap between repositories reaches Review only through references inside a session (copying, porting, "same as in X"). `repository-overlap` asks for exactly that; `dry` alone gives the reader no such evidence to quote.
+
+## Redaction of `key`/`token` assignments
+
+`redact.py` splits the assignment pattern in two. `secret|password|passwd|pwd`
+followed by `=` or `:` always redacts the value. `key|token` redacts unless the
+value is an integer of at most 7 digits, `true`/`false`/`none`/`null`, or a
+function call (`name(`), so `max_token: 4096` and `token = estimate(text)`
+stay quotable. Plural `tokens`/`keys` never matched (the keyword must sit
+directly before the `=`/`:`). A short identifier value (`primary key: id`) is
+still redacted on purpose: it cannot be told from a short secret. `scan.py`
+reuses `redact`, so the public-commit scan loosened the same way. Quotes are
+verified against the source before redaction (`observe.gate`), so redaction
+never affects verification, only what is stored and shown.
