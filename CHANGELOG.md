@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Effect measurement (task 27): `effect.py` counts each applied change's pattern observations and in-scope sessions before and after it, split by session start and labelled association, or reports insufficient evidence. A pattern recurring at or above its earlier rate after `recurrence_sessions` later sessions is a candidate again, up to `max_changes_per_pattern`. The report shows the effect of applied changes, outcomes by stage and calibration figures; the reviewer receives each change's effect and the outcomes in its run records.
 - Tooling inventory and context weight (task 28): the Read step records each session's tool and skill use and first-request context; the report lists, per harness, the MCP servers and tools configured, used and never used, and the context consumed before the first prompt by instructions, skills and tool schemas, labelled measured, estimated or unavailable, flagged above `context_weight_share` of a known window.
 - Store migration v7 (`fetched_pages`, currency and inventory columns); dreaming decisions Q125–Q138 and Decision 18.
+- Each run log line starts with its time, so a discarded run's log still shows which steps took the time.
+- The report states each dream's cost and yield.
+- `dream run` and its dry run warn on stderr when one Read call could spend the whole token budget, with the figures and what to change.
 
 ### Changed
 
@@ -100,3 +103,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Reader, reviewer and replayer tool lists must be empty, and every tool must be a file tool or `<server>.<tool>`; the reader's part size now comes from `roles.input_tokens`, which also keeps room for the reply.
 - Dreaming exit codes: reaching the run's own budget ends as `budget_exhausted` with exit 0; exit 5 is reserved for `partial` runs. Wait time on a usage limit does not count toward wall-clock (requirements 1.2, 5.3).
 - Dreaming tasks 2, 3, 8, 11 and 22 updated for the `waiting` run status, `max_usage_wait`, lock behaviour, exit-code mapping and the usage-limit classifier.
+- Wall-clock time is reserved for review and authoring too, not only tokens.
+- A long tool result reaches the reader as its start and end only. Tool results were 88% of the reader text in 8 large sampled sessions.
+- A merge whose checks rewrote tracked files (a formatter, `ruff check --fix`) is refused and the branch stays unmerged, naming the files; untracked output such as caches is still allowed.
+- The reader and reviewer prompts point at what the user said: what is worth recording, copying entry ids in full, wording a key so it recurs, and that a tool's prompt is not the user's behaviour.
+- An input too large for a Claude or Codex context fails that input, or moves it to the role's next backend, instead of making the backend unavailable, as Q155 did for LM Studio.
+- `dream.start` refuses fields it does not take; an ignored `dry_run` had started a real dream.
+- A request's `dreaming_api` version must be the integer 1; `1.0` is refused and `true` gets a clear error.
+- A read stopped by a limit between parts keeps the parts already read, and the next dream reads only the rest instead of starting the session again.
+- A dream that reached its end with failed steps lists them and their reasons on its run row, shown by `dream status` as `note:` and on the report's ending card.
