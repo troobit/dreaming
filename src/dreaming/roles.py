@@ -154,6 +154,27 @@ def fits(cfg: dict, role: str, prompt: str) -> bool:
     return estimate_tokens(prompt) <= _prompt_room(cfg, role)[1]
 
 
+def read_budget_warning(cfg: dict) -> str | None:
+    """A warning when the Read share of the token budget is smaller than one
+    full reader part. A call that crosses a limit is never cut off and a part
+    is sized to the reader's context, not to the budget, so the first Read call
+    could then spend the whole budget and leave nothing to review."""
+    limits = cfg["budget"]
+    share = int(limits["tokens"] * (1 - limits["review_author_reserve"]))
+    context, part = _prompt_room(cfg, "reader")
+    if share >= part:
+        return None
+    return (
+        f"WARNING: the Read share of the token budget, {share} tokens "
+        f"({limits['tokens']} less {limits['review_author_reserve']:.0%} reserved "
+        f"for review and authoring), is smaller than one reader call's input, "
+        f"up to {part} tokens for a {context}-token context. One Read call can "
+        "spend the whole budget, so the dream may end budget_exhausted with "
+        "nothing reviewed. Raise [budget] tokens, or give the reader role a "
+        "backend with a smaller context_tokens."
+    )
+
+
 def _pack(items: Sequence[dict], room: int) -> tuple[list[dict], int]:
     """The leading items whose JSON fits in `room` bytes, and the bytes used. The
     first item that does not fit ends the list, so the caller's order holds."""

@@ -27,6 +27,7 @@ Tasks 8–10 of `specs/dreaming/tasks.md`: `steps.py`, `budget.py`, `run.py`, `p
 
 - Limits are checked before each model-phase step and in `attempt` before every call (Q83). Total limits (tokens, wall clock) raise `LimitReached(exhausted=True)`: the step is `skipped`, model steps after it are skipped, `adopt` steps still run, and the run ends `budget_exhausted` (exit 0).
 - The Read share (Q84) only skips Read steps; the run carries on to Review.
+- A call is never cut off and a reader part is sized to the reader's context, not the budget, so one Read call can spend a small budget whole. `roles.read_budget_warning(cfg)` returns a warning when the Read share is below the reader's prompt room (`_prompt_room`, smallest context in the fallback list); `cli._run` prints it to stderr for `dream run` and `--dry-run` (not currency reviews). It is not in the dry-run JSON and is not rechecked on `resume`.
 - Wall-clock time is `runs.active_seconds`, saved in each step's transaction. `ctx.wait_until` pauses it, sets the run `waiting` with `wait_until`/`wait_notice`, sleeps in 10 s chunks while checking `runner.stopping`, then sets it back to `running`. The dispatcher's usage-limit wait calls it.
 - Tests use `runkit.FakeClock` (time moves only when a fake call takes time or the run sleeps) and `FakeModel`, whose answer counts the calls it has answered.
 

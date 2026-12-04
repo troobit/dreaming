@@ -152,6 +152,16 @@ def _describe_dry_run(result: dict) -> str:
     return "\n".join(lines)
 
 
+def _warn_read_budget(cfg: dict, args: argparse.Namespace, kind: str) -> None:
+    """Warn on stderr of a token budget one Read call could spend whole. A
+    currency review reads no sessions."""
+    if kind != "dream":
+        return
+    warning = roles.read_budget_warning(config.apply_overrides(cfg, _overrides(args)))
+    if warning:
+        print(warning, file=sys.stderr)
+
+
 def _run(args: argparse.Namespace) -> int:
     kind = "currency" if args.currency else "dream"
     selection = _selection(args)
@@ -159,9 +169,11 @@ def _run(args: argparse.Namespace) -> int:
         raise _usage("a currency review reads no sessions; drop the selection")
     if args.dry_run:
         home = config.dreaming_home()
+        cfg = config.load_config(home)
+        _warn_read_budget(cfg, args, kind)
         result = run.dry_run(
             home,
-            config.load_config(home),
+            cfg,
             selection=selection,
             overrides=_overrides(args),
             kind=kind,
@@ -170,6 +182,7 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     home = config.ensure_home()
     cfg = config.load_config(home)
+    _warn_read_budget(cfg, args, kind)
     started = run.start(
         home,
         cfg,

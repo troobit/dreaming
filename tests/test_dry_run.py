@@ -99,6 +99,16 @@ def test_dry_run_names_the_unfinished_dream_a_start_would_resume(db, home, cfg, 
     assert _dry_run(home, cfg)["resumes"] == "dream-1"
 
 
+def test_dry_run_warns_of_a_budget_one_read_call_could_spend(home, fakes, capsys):
+    assert cli.main(["run", "--dry-run", "--tokens", "1234"]) == 0
+    err = capsys.readouterr().err
+    assert "WARNING: the Read share of the token budget" in err
+    assert "Raise [budget] tokens" in err
+
+    assert cli.main(["run", "--dry-run", "--tokens", "10000000"]) == 0
+    assert "WARNING" not in capsys.readouterr().err
+
+
 def test_dream_run_dry_run_prints_the_plan(home, fakes, capsys):
     assert cli.main(["run", "--dry-run", "--tokens", "1234"]) == 0
     out = capsys.readouterr().out
