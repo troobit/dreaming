@@ -18,6 +18,7 @@ from pathlib import Path
 
 from dreaming import config, inventory, knowledge, roles, sessions, steps
 from dreaming.backends import Backend, BackendError, estimate_tokens
+from dreaming.budget import LimitReached
 from dreaming.errors import DreamingError, Rejected
 from dreaming.redact import redact
 from dreaming.run import Context, Outcome
@@ -320,6 +321,10 @@ class ReadResult:
     skipped: str | None = None
     forgotten: bool = False
     quote_chars: int = 0
+    # A limit that stopped the read after a finished part, and how many of the
+    # session's entries came before the first part left unread.
+    limit: LimitReached | None = None
+    entries_read: int | None = None
 
 
 class ReadPhase:
@@ -397,13 +402,22 @@ class ReadPhase:
             if number > 1 and is_forgotten(ctx.conn, ref["copies"]):
                 return ReadResult(ref, forgotten=True)
             data = roles.reader_input(info, lenses, part)
-            output = ctx.call(
-                "reader",
-                reader.prompt(data),
-                reader.schema,
-                part=f"p{number}",
-                input_ref=input_ref,
-            )
+            try:
+                output = ctx.call(
+                    "reader",
+                    reader.prompt(data),
+                    reader.schema,
+                    part=f"p{number}",
+                    input_ref=input_ref,
+                )
+            except LimitReached as limit:
+                if not result.answers:
+                    raise
+                # Keep the finished parts; the next dream reads from this one.
+                locations = [e.location for e in session.document.entries]
+                result.limit = limit
+                result.entries_read = locations.index(part[0].location)
+                break
             backend, model = steps.answered_by(
                 ctx.conn, ctx.run_id, steps.call_key(step.key, f"p{number}")
             )
@@ -452,6 +466,15 @@ class ReadPhase:
             lens_versions=result.lenses,
             inventory=inventory.session_use(result.session),
         )
+        if result.limit is not None:
+            # The listing size is cleared so the session counts as grown and
+            # is selected again from the first unread entry.
+            conn.execute(
+                "UPDATE sessions_seen SET entries_read = ?, size_bytes = NULL,"
+                " request_count = NULL WHERE source = ? AND session_id = ?",
+                (result.entries_read, ref["source"], ref["id"]),
+            )
+            return Outcome("skipped", result.limit.reason)
         return Outcome()
 
     def failed(self, conn: sqlite3.Connection, step: Step, reason: str) -> None:

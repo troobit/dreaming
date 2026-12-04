@@ -544,6 +544,11 @@ class Runner:
             )
             self.save_clock()
         log(f"{step.key} {outcome.state}")
+        # A step stopped by a limit after part of its work was applied still
+        # counts as stopped by that limit.
+        limit = getattr(prepared, "limit", None)
+        if isinstance(limit, LimitReached):
+            raise limit
 
     def _retry_tripped(self) -> None:
         """An input is pending again once the breaker has disabled every backend
