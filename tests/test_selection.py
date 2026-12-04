@@ -454,6 +454,28 @@ def test_entry_text_omits_base64_data():
     assert sessions.entry_text(short) == "a" * 999
 
 
+def test_entry_text_keeps_the_start_and_end_of_a_long_tool_result():
+    middle = "\n".join(f"line {n} of a long file" for n in range(2000))
+    output = f"START {'a ' * 1500}{middle}{' b' * 500}\n3 failed, 40 passed"
+    entry = sessions.Entry(
+        index=0,
+        role="user",
+        content=[
+            {"type": "text", "text": "x " * 5000},
+            {"type": "tool_result", "content": output},
+            {"type": "tool_result", "content": "s " * 2050},
+        ],
+    )
+    text = sessions.entry_text(entry)
+    omitted = len(output) - 4000
+    assert f"[dreaming: {omitted} characters of tool result omitted]" in text
+    assert "[tool_result] START" in text and text.count("3 failed, 40 passed") == 1
+    assert "line 1000 of a long file" not in text
+    # What the user or the agent wrote, and a result barely over, stay whole.
+    assert "x " * 5000 in text and "s " * 2050 in text
+    assert len(text) < 10000 + 4100 + 4100 + 100
+
+
 # Source availability (13.7)
 
 

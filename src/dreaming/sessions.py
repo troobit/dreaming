@@ -292,7 +292,7 @@ def _block_text(block: dict) -> str:
         return f"[tool_use {block.get('name') or ''}] {args}"
     if kind == "tool_result":
         label = "tool_error" if block.get("is_error") else "tool_result"
-        return f"[{label}] {block.get('content') or ''}"
+        return f"[{label}] {_shorten_result(str(block.get('content') or ''))}"
     if kind == "plan":
         items = [item for item in block.get("items") or [] if isinstance(item, dict)]
         return "\n".join(
@@ -312,6 +312,26 @@ BASE64_RUN = re.compile(r"[A-Za-z0-9+/]{1000,}={0,2}")
 
 def _omit_base64(match: re.Match[str]) -> str:
     return f"[dreaming: {len(match.group())} characters of base64 omitted]"
+
+
+# A tool result is command output or a file's content: its start says what it
+# is and its end holds the outcome (a test summary, an error), so a long one
+# keeps those and loses its middle. What the user and the agent wrote is never
+# shortened.
+RESULT_HEAD_CHARS = 3000
+RESULT_TAIL_CHARS = 1000
+
+
+def _shorten_result(content: str) -> str:
+    content = BASE64_RUN.sub(_omit_base64, content)
+    omitted = len(content) - RESULT_HEAD_CHARS - RESULT_TAIL_CHARS
+    if omitted <= 200:  # not worth a marker
+        return content
+    return (
+        f"{content[:RESULT_HEAD_CHARS]}\n"
+        f"[dreaming: {omitted} characters of tool result omitted]\n"
+        f"{content[-RESULT_TAIL_CHARS:]}"
+    )
 
 
 def entry_text(entry: Entry) -> str:
