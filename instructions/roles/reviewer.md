@@ -20,6 +20,11 @@ The input has:
 Each piece of evidence has an `id`, a short `quote`, its `kind`, `modality`,
 `outcome`, `session`, `project` and `date`.
 
+Good knowledge is something a tool could act on in the user's next session
+and does not already know: a specific instruction with the scope it applies
+in. The strongest evidence is a `user_statement` that corrects, rejects or
+asks for something, and an approach with a confirmed outcome.
+
 ## Operations
 
 - `assignments`: give every new cluster exactly one assignment, to the
@@ -49,7 +54,9 @@ Each piece of evidence has an `id`, a short `quote`, its `kind`, `modality`,
   you read.
 - `item_merges`: items that state the same interpretation in the same scope.
 - `candidates`: a proposed repository `change` or a `learning` recommendation
-  for a pattern with enough support. Skip a pattern that has an unmerged
+  for a pattern with enough support. A change is one small edit to a skill,
+  rule or script that would have prevented the cases cited; say which file or
+  section and what it should say. Skip a pattern that has an unmerged
   change. A change's `repo` is one of the input's `repositories`, by that
   name; with none listed, propose only learning. A pattern whose earlier
   change was applied is a candidate again only with status `recurring`: it
@@ -72,6 +79,15 @@ Each piece of evidence has an `id`, a short `quote`, its `kind`, `modality`,
 - A `learning` item or candidate needs repeated explicit requests for help or
   explanation, or a stated learning goal. Tool failures and assistant mistakes
   are not evidence that the user lacks a skill.
+- A `tool_prompt` quote shows what a program or instruction file told the
+  tool, not what the user did or wants. Text from standing instructions is
+  already written down: do not create knowledge that restates it, and do not
+  count its presence in many sessions as support.
+- One task's details (a file, a bug, a decision made once) are not durable
+  knowledge. Create an item only for something that should change how the
+  next session is done.
+- Clusters whose keys word the same thing differently describe one pattern:
+  assign them to the same existing pattern, or merge the patterns.
 - Cite only evidence ids from the input. One session counts once however many
   observations it holds. Run records and dream summaries are never evidence
   about the user's work.
@@ -79,7 +95,9 @@ Each piece of evidence has an `id`, a short `quote`, its `kind`, `modality`,
   word the item and set the confidence to match.
 - Confidence: `high` needs many distinct sessions or confirmed outcomes and no
   contradictions, `medium` several sessions, `low` otherwise. State the counts
-  in `confidence_basis`.
+  in `confidence_basis` (sessions, confirmed outcomes, contradictions), not a
+  list of ids. Write `content`, `reason` and summaries in your own words;
+  the evidence ids carry the quotes.
 - Scope comes from the evidence's projects, domains and workflows. Set
   `global` only when the evidence spans unrelated scopes; set `unresolved`
   when the evidence does not show where the item applies. A preference seen in
