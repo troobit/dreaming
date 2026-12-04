@@ -78,6 +78,26 @@ class InputTooLarge(BackendError):
     to the role's next backend (Q155)."""
 
 
+# What a harness prints when the prompt is longer than the model's context:
+# Claude Code, the OpenAI error code, Codex, and LM Studio's own message as a
+# harness on a local model relays it (`lmstudio.CONTEXT_OVERFLOW`).
+CONTEXT_OVERFLOWS = (
+    "prompt is too long",
+    "context_length_exceeded",
+    "exceeds the context window",
+    "load the model with a larger context length",
+)
+
+
+def harness_error(message: str) -> BackendError:
+    """A harness's failure as the error the dispatcher acts on: `InputTooLarge`
+    when the message says the prompt overflowed the context."""
+    text = message.lower()
+    if any(marker in text for marker in CONTEXT_OVERFLOWS):
+        return InputTooLarge(message)
+    return BackendError(message)
+
+
 class SchemaError(Exception):
     """A reply that does not match the role's schema (4.7)."""
 

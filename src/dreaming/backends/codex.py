@@ -12,6 +12,7 @@ from dreaming.backends import (
     BackendError,
     CallResult,
     call_dir,
+    harness_error,
     mcp,
     parse_reply,
     run_process,
@@ -268,7 +269,7 @@ class CodexBackend:
             raise BackendError(f"{self.name}: no reply within {timeout}s; killed")
         if proc.returncode != 0 or events.error or events.message is None:
             details = [events.error, proc.stderr.strip(), f"exit {proc.returncode}"]
-            raise BackendError(" | ".join(d for d in details if d))
+            raise harness_error(" | ".join(d for d in details if d))
         tokens_in, tokens_out = usage(events) or (None, None)
         return CallResult(
             parse_reply(events.message),

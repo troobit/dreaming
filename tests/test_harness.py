@@ -9,7 +9,15 @@ import pytest
 from runkit import CallPhase, FakeClock, add_run, reads
 
 from dreaming import config, run
-from dreaming.backends import BackendError, claude, codex, lmstudio, mcp, probe
+from dreaming.backends import (
+    BackendError,
+    InputTooLarge,
+    claude,
+    codex,
+    lmstudio,
+    mcp,
+    probe,
+)
 from dreaming.errors import DreamingError
 
 DEVTOOLS_EXTRA = ("sequential_thinking", "gemini-agent", "codex-agent")
@@ -492,6 +500,27 @@ def test_codex_errors_carry_the_raw_text(cfg, home, fakes):
     with pytest.raises(BackendError) as excinfo:
         codex_backend(cfg, home).call("reader", "p", SCHEMA, [])
     assert limit in excinfo.value.message
+    assert not isinstance(excinfo.value, InputTooLarge)
+
+
+OVERFLOWS = [
+    "Prompt is too long",
+    "Your input exceeds the context window of this model.",
+    "stream error: context_length_exceeded",
+    'API Error: 400 {"error":"Try to load the model with a larger context '
+    'length, or provide a shorter input"}',
+]
+
+
+@pytest.mark.parametrize("message", OVERFLOWS)
+def test_a_harness_context_overflow_fails_the_input_not_the_backend(
+    cfg, home, fakes, message
+):
+    fakes.scenario(result_error=message, exec_fail=True, exec_error=message)
+    for backend in (claude_backend(cfg, home), codex_backend(cfg, home)):
+        with pytest.raises(InputTooLarge) as excinfo:
+            backend.call("reader", "p", SCHEMA, [])
+        assert message in excinfo.value.message
 
 
 # Adapters from probe results
