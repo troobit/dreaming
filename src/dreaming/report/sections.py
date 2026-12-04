@@ -449,6 +449,105 @@ def statistics(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
     return "\n".join(parts)
 
 
+def _share(part: float, whole: float) -> str:
+    return f"{part / whole:.0%}" if whole else "—"
+
+
+def _per(spent: float, count: int) -> str:
+    return f"{spent / count:,.0f}" if count else "—"
+
+
+def cost(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
+    """What the dream spent and what it produced, from the run's own records:
+    tokens and model time by role, and the dream's whole spend per unit of each
+    yield. Counts only: whether the dream was worth it is not judged here. A
+    dream that made no model call has no such section."""
+    rid = run["id"]
+    roles = conn.execute(
+        "SELECT role, COUNT(*) AS calls, SUM(tokens_in + tokens_out) AS tokens,"
+        " COALESCE(SUM(seconds), 0) AS seconds FROM calls WHERE run = ?"
+        " GROUP BY role ORDER BY tokens DESC, role",
+        (rid,),
+    ).fetchall()
+    if not roles:
+        return ""
+    tokens = sum(r["tokens"] for r in roles)
+    seconds = sum(r["seconds"] for r in roles)
+    # An entry whose first revision is this dream's was added by it; any other
+    # entry the dream revised was changed.
+    added, changed = conn.execute(
+        "SELECT COALESCE(SUM(first = 1), 0), COALESCE(SUM(first > 1), 0) FROM"
+        " (SELECT MIN(version) AS first FROM knowledge_revisions"
+        " WHERE originating_run = ? GROUP BY item_id)",
+        (rid,),
+    ).fetchone()
+    yields = [
+        (
+            "Sessions read",
+            _count(
+                conn,
+                "SELECT COUNT(*) FROM steps"
+                " WHERE run = ? AND phase = 'read' AND state = 'done'",
+                rid,
+            ),
+        ),
+        (
+            "Observations accepted",
+            _count(conn, "SELECT COUNT(*) FROM observations WHERE run = ?", rid),
+        ),
+        ("Knowledge entries added", added),
+        ("Knowledge entries changed", changed),
+        (
+            "Changes authored",
+            _count(conn, "SELECT COUNT(*) FROM changes WHERE run = ?", rid),
+        ),
+        (
+            "Changes applied",
+            _count(
+                conn,
+                "SELECT COUNT(*) FROM changes WHERE run = ? AND status = 'applied'",
+                rid,
+            ),
+        ),
+    ]
+    return "\n".join(
+        [
+            f'<p class="muted">Spent: {tokens:,} tokens and {seconds / 60:.1f} '
+            "minutes of model time, in "
+            f"{run['active_seconds'] / 60:.1f} minutes of running time. Each "
+            "ratio divides the whole dream's spend by one yield, so the ratios "
+            "overlap and do not add up.</p>",
+            "<h3>Spent by role</h3>",
+            _table(
+                (
+                    "Role",
+                    "Calls",
+                    "Tokens",
+                    "Share of tokens",
+                    "Minutes",
+                    "Share of time",
+                ),
+                (
+                    (
+                        r["role"],
+                        r["calls"],
+                        f"{r['tokens']:,}",
+                        _share(r["tokens"], tokens),
+                        f"{r['seconds'] / 60:.1f}",
+                        _share(r["seconds"], seconds),
+                    )
+                    for r in roles
+                ),
+            ),
+            "<h3>Produced</h3>",
+            _table(
+                ("Yield", "Count", "Tokens per each", "Model seconds per each"),
+                ((label, n, _per(tokens, n), _per(seconds, n)) for label, n in yields),
+            ),
+        ]
+    )
+
+
 def knowledge(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
     """Knowledge revisions the dream retained (10.6, 13.8), by kind, with their
     status (contested included) and reason."""
@@ -1101,6 +1200,7 @@ def forgotten(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
 # left out, with its table-of-contents entry.
 SECTIONS: list[tuple[str, str, Body]] = [
     ("statistics", "Statistics", statistics),
+    ("cost", "Cost and yield", cost),
     ("sources", "Sources and integrations", sources),
     ("outcomes", "Outcomes by stage", outcomes),
     ("knowledge", "Knowledge retained", knowledge),

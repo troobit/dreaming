@@ -261,6 +261,46 @@ def test_statistics_count_sessions_observations_patterns_changes_and_use(db):
     ) in stats
 
 
+# Cost and yield (backlog: a dream must be worth what it costs)
+
+
+def test_cost_and_yield_state_the_spend_by_role_and_per_unit_produced(db):
+    dream(db)
+    read_step(db, "claude", "a", parts=2)
+    read_step(db, "claude", "b")
+    call(db, "review", tokens=(500, 140), seconds=14.0, role="reviewer")
+    observation(db, "o1")
+    observation(db, "o2")
+    revision(db, "k1", "preference", "Prefers short answers")
+    revision(db, "k2", "preference", "Reworded", version=2)
+    change(db, "ch1", "Add a rule", status="applied")
+    change(db, "ch2", "Name a customer", status="withheld")
+    db.execute("UPDATE runs SET active_seconds = 90 WHERE id = ?", (RUN,))
+
+    cost = section(page(db), "cost")
+    assert "Spent: 1,000 tokens and 0.3 minutes of model time, in 1.5 minutes" in cost
+    assert (
+        "<td>reviewer</td><td>1</td><td>640</td><td>64%</td><td>0.2</td><td>70%</td>"
+    ) in cost
+    assert (
+        "<td>reader</td><td>3</td><td>360</td><td>36%</td><td>0.1</td><td>30%</td>"
+    ) in cost
+    assert "<td>Sessions read</td><td>2</td><td>500</td><td>10</td>" in cost
+    assert "<td>Observations accepted</td><td>2</td><td>500</td><td>10</td>" in cost
+    assert "<td>Knowledge entries added</td><td>1</td><td>1,000</td><td>20</td>" in cost
+    assert "<td>Knowledge entries changed</td><td>1</td><td>1,000</td>" in cost
+    assert "<td>Changes authored</td><td>2</td><td>500</td><td>10</td>" in cost
+    assert "<td>Changes applied</td><td>1</td><td>1,000</td><td>20</td>" in cost
+
+
+def test_cost_and_yield_show_no_ratio_for_nothing_produced(db):
+    dream(db)
+    assert section(page(db), "cost") is None
+    call(db, "review", role="reviewer")
+    cost = section(page(db), "cost")
+    assert "<td>Knowledge entries added</td><td>0</td><td>—</td><td>—</td>" in cost
+
+
 # Sources and integrations (2.3, 2.4, 2.9, 14.4)
 
 
