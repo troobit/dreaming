@@ -795,9 +795,9 @@ def _respond(
             raise _invalid(
                 f'a request names its version: {{"dreaming_api": {VERSION}}}'
             )
-        if isinstance(version, bool) or version != VERSION:
+        if type(version) is not int or version != VERSION:
             raise _invalid(
-                f"this dream speaks dreaming_api {VERSION}, not {version}",
+                f"this dream speaks dreaming_api {VERSION}, not {_json(version)}",
                 "incompatible_version",
             )
         if not isinstance(op, str):

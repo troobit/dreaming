@@ -208,6 +208,8 @@ def test_every_response_carries_the_envelope(db, cfg):
     [
         ({"op": "knowledge.recall"}, "invalid_request"),
         ({"dreaming_api": 2, "op": "knowledge.recall"}, "incompatible_version"),
+        ({"dreaming_api": 1.0, "op": "knowledge.recall"}, "incompatible_version"),
+        ({"dreaming_api": True, "op": "knowledge.recall"}, "incompatible_version"),
         ({"dreaming_api": 1, "op": "knowledge.teleport"}, "unknown_op"),
         ({"dreaming_api": 1}, "invalid_request"),
         (["knowledge.recall"], "invalid_request"),
