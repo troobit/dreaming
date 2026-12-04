@@ -78,8 +78,9 @@ def usage_by_backend(conn: sqlite3.Connection, run_id: str) -> list[dict]:
 class Budget:
     """The limits of one run, checked before every step and every call.
 
-    Read calls may only use the share of the token budget not reserved for
-    review and authoring.
+    Read calls may only use the share of the token budget and of the
+    wall-clock time not reserved for review and authoring, so a dream limited
+    by time rather than tokens still reviews what it read.
     """
 
     def __init__(
@@ -90,6 +91,7 @@ class Budget:
         self.tokens = limits["tokens"]
         self.read_tokens = limits["tokens"] * (1 - limits["review_author_reserve"])
         self.seconds = limits["wall_clock_minutes"] * 60
+        self.read_seconds = self.seconds * (1 - limits["review_author_reserve"])
         self.clock = clock
 
     def check(self, phase: str) -> None:
@@ -107,5 +109,12 @@ class Budget:
                 f"Read share of the token budget used ({used} of "
                 f"{self.read_tokens:.0f}); the rest is reserved for review and "
                 "authoring",
+                False,
+            )
+        if phase == "read" and self.clock.spent >= self.read_seconds:
+            raise LimitReached(
+                f"Read share of the wall-clock limit used ({self.clock.spent / 60:.1f}"
+                f" of {self.read_seconds / 60:.1f} minutes); the rest is reserved "
+                "for review and authoring",
                 False,
             )

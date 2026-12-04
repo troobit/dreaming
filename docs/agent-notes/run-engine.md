@@ -26,7 +26,8 @@ Tasks 8–10 of `specs/dreaming/tasks.md`: `steps.py`, `budget.py`, `run.py`, `p
 ## Budget
 
 - Limits are checked before each model-phase step and in `attempt` before every call (Q83). Total limits (tokens, wall clock) raise `LimitReached(exhausted=True)`: the step is `skipped`, model steps after it are skipped, `adopt` steps still run, and the run ends `budget_exhausted` (exit 0).
-- The Read share (Q84) only skips Read steps; the run carries on to Review.
+- The Read share (Q84) only skips Read steps; the run carries on to Review. It applies to tokens and to wall-clock time alike (`Budget.read_tokens`, `Budget.read_seconds`, both `limit × (1 − review_author_reserve)`), so a time-bound dream still reviews. Skipped Read steps record nothing, so their sessions are selected again by the next dream.
+- Small-dream behaviour, open gaps and a suggested config are in `uplift-findings-iterative.md`.
 - Wall-clock time is `runs.active_seconds`, saved in each step's transaction. `ctx.wait_until` pauses it, sets the run `waiting` with `wait_until`/`wait_notice`, sleeps in 10 s chunks while checking `runner.stopping`, then sets it back to `running`. The dispatcher's usage-limit wait calls it.
 - Tests use `runkit.FakeClock` (time moves only when a fake call takes time or the run sleeps) and `FakeModel`, whose answer counts the calls it has answered.
 

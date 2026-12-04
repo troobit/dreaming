@@ -232,6 +232,35 @@ def test_read_steps_stop_at_the_read_share_and_review_still_runs(db, home, run_i
 # Wall-clock time
 
 
+def test_read_steps_stop_at_the_read_share_of_the_wall_clock(db, home, run_id):
+    # A slow model and a short dream: 10 minutes with 40% reserved lets Read
+    # calls start below 6 minutes, so the review still gets its time.
+    cfg = fake_config(wall_clock_minutes=10, review_author_reserve=0.4)
+    clock = FakeClock()
+    model = FakeModel(clock, seconds=150)
+    runner = make_runner(
+        db,
+        home,
+        run_id,
+        cfg,
+        phases={"read": CallPhase("reader"), "review": CallPhase("reviewer")},
+        model=model,
+        clock=clock,
+        planner=reads(5),
+    )
+    assert runner.execute() == "complete"
+    assert step_states(db) == {
+        "read:1": "done",
+        "read:2": "done",
+        "read:3": "done",
+        "read:4": "skipped",
+        "read:5": "skipped",
+        "review": "done",
+    }
+    reasons = {s.key: s.reason for s in steps.load(db, run_id)}
+    assert "wall-clock" in reasons["read:4"] and "reserved" in reasons["read:4"]
+
+
 def test_wall_clock_limit_ends_the_run_budget_exhausted(db, home, run_id):
     cfg = fake_config(wall_clock_minutes=1)
     clock = FakeClock()
