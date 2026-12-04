@@ -111,6 +111,37 @@ def test_text_without_credentials_is_kept():
     assert redact(text) == text
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "max_tokens: 4096",
+        "max_token: 4096",
+        "context_token = 32768,",
+        "token = estimate(text)",
+        "cache_key: None",
+        "use_token=True",
+    ],
+)
+def test_a_key_or_token_set_to_a_plain_value_is_kept(text):
+    assert redact(text) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "token = abc123def456",
+        "api_key: 12345678",
+        "token: 4096abcdef",
+        "token=true-secret-value",
+        "password: 4096",
+        "secret = load()",
+        "primary key: id",
+    ],
+)
+def test_a_key_or_token_set_to_anything_else_is_redacted(text):
+    assert REDACTED in redact(text)
+
+
 def test_a_quote_is_verified_against_the_source_and_stored_redacted(db, home, cfg):
     secret = "sk-ant-" + "z" * 32
     session = one_session(

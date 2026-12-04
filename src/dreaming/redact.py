@@ -8,7 +8,10 @@ checkout (14.4); there is no update duty beyond this record.
 
 Changes from the source: the `sk-`, `github_pat_`, `AIza` and JSON Web Token
 patterns are added, and `redact` repeats until nothing changes, so redacting a
-redacted text changes nothing.
+redacted text changes nothing. The assignment pattern is split so that a
+`key` or `token` set to a small integer, a boolean, null or a function call
+(`max_token: 4096`, `token = estimate(text)`) is kept; evidence about token
+budgets has to stay verifiable.
 """
 
 import re
@@ -19,8 +22,13 @@ PATTERNS: list[re.Pattern] = [
     re.compile(r"AKIA[0-9A-Z]{16}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}"),
     re.compile(r"xox[abprs]-[A-Za-z0-9-]+"),
+    re.compile(r"""(?i)[A-Za-z0-9_]*(secret|password|passwd|pwd)["']?\s*[=:]\s*\S+"""),
+    # `key` and `token` also name budgets and columns, so a value that plainly
+    # is no secret is kept: a small integer, a boolean or null, a function call.
     re.compile(
-        r"""(?i)[A-Za-z0-9_]*(key|token|secret|password|passwd|pwd)["']?\s*[=:]\s*\S+"""
+        r"""(?i)[A-Za-z0-9_]*(key|token)["']?\s*[=:]\s*"""
+        r"""(?!(?:\d{1,7}|true|false|none|null)\.?(?:[\s,;)\]}]|$)|[A-Za-z_][\w.]*\()"""
+        r"""\S+"""
     ),
     re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^@\s]+@"),
     re.compile(
