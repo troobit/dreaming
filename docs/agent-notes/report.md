@@ -38,3 +38,13 @@ Task 29: the `report/` package, `tests/test_report.py`, helpers in `tests/report
 ## Not done
 
 - 7.4 suggestions for external configuration have no store field.
+
+## Complete with failed steps
+
+A run stays `complete` when steps fail (4.7). `sections.cards` counts the run's
+`failed` steps itself (not by parsing `runs.error`) and then shows the Outcome
+card in the warning tone as "Completed with N failed step(s)"; a failed
+`review` phase step adds that no knowledge was reviewed. The "Status" metric
+above the cards still reads "Complete" (`ending(run)` is unchanged). In "Cost
+and yield", a role none of whose calls recorded seconds (the probe) shows `—`
+for its share of time.

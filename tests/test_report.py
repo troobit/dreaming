@@ -42,9 +42,10 @@ from runkit import (
     run_row,
 )
 
-from dreaming import cli, config, report
+from dreaming import cli, config, report, steps
 from dreaming.errors import DreamingError, Partial
 from dreaming.report import sections, shell
+from dreaming.steps import NewStep
 
 
 @pytest.fixture(autouse=True)
@@ -291,6 +292,39 @@ def test_cost_and_yield_state_the_spend_by_role_and_per_unit_produced(db):
     assert "<td>Knowledge entries changed</td><td>1</td><td>1,000</td>" in cost
     assert "<td>Changes authored</td><td>2</td><td>500</td><td>10</td>" in cost
     assert "<td>Changes applied</td><td>1</td><td>1,000</td><td>20</td>" in cost
+
+
+def test_a_call_with_no_recorded_seconds_shows_no_share_of_time(db):
+    dream(db)
+    call(db, "review", seconds=4.0, role="reviewer")
+    call(db, "probe:claude", tokens=(0, 0), seconds=None, role="probe")
+    cost = section(page(db), "cost")
+    assert "<td>probe</td><td>1</td><td>0</td><td>0%</td><td>0.0</td><td>—</td>" in cost
+    assert "<td>100%</td></tr>" in cost
+
+
+def test_a_complete_dream_with_failed_steps_ends_in_the_warning_tone(db):
+    dream(db)
+    db.execute("UPDATE runs SET status = 'complete' WHERE id = ?", (RUN,))
+    assert '<span class="verdict-pill verdict-success">Complete</span>' in page(db)
+    read_step(db, "claude", "a", "failed", "<b>too large</b>")
+    db.execute(
+        "UPDATE runs SET status = 'complete', error = ? WHERE id = ?",
+        ("1 step(s) failed: read:claude:a: <b>too large</b>", RUN),
+    )
+    html = page(db)
+    assert (
+        '<span class="verdict-pill verdict-warning">Completed with 1 failed step</span>'
+    ) in html
+    assert "verdict-success" not in html.split("</style>")[-1]
+    assert "<b>too large</b>" not in html
+    assert "no knowledge was reviewed" not in html
+
+    steps.add(db, RUN, [NewStep("review", "review")])
+    steps.finish(db, RUN, "review", "failed", "context exceeded")
+    html = page(db)
+    assert "Completed with 2 failed steps</span>" in html
+    assert "The Review step failed: no knowledge was reviewed in this dream." in html
 
 
 def test_cost_and_yield_show_no_ratio_for_nothing_produced(db):

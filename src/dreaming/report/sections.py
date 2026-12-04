@@ -307,6 +307,23 @@ def cards(conn: sqlite3.Connection, run: sqlite3.Row) -> list[str]:
     """How the dream ended, and what it retained and proposed, each counted on its
     own line (10.6)."""
     label, tone, meaning = ending(run)
+    # A dream stays complete when inputs fail (4.7); the card must not show
+    # that as a success.
+    failed = [
+        r["phase"]
+        for r in conn.execute(
+            "SELECT phase FROM steps WHERE run = ? AND state = 'failed'",
+            (run["id"],),
+        )
+    ]
+    if run["status"] == "complete" and failed:
+        label = f"Completed with {_plural(len(failed), 'failed step')}"
+        tone = "warning"
+        meaning = "The dream finished, but not every step succeeded."
+        if "review" in failed:
+            meaning += (
+                " The Review step failed: no knowledge was reviewed in this dream."
+            )
     detail = f'<p class="muted">{escape(meaning)}</p>' if meaning else ""
     if run["error"]:
         detail += f"<p>{escape(run['error'])}</p>"
@@ -465,7 +482,8 @@ def cost(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
     rid = run["id"]
     roles = conn.execute(
         "SELECT role, COUNT(*) AS calls, SUM(tokens_in + tokens_out) AS tokens,"
-        " COALESCE(SUM(seconds), 0) AS seconds FROM calls WHERE run = ?"
+        " COALESCE(SUM(seconds), 0) AS seconds, COUNT(seconds) AS timed"
+        " FROM calls WHERE run = ?"
         " GROUP BY role ORDER BY tokens DESC, role",
         (rid,),
     ).fetchall()
@@ -534,7 +552,7 @@ def cost(conn: sqlite3.Connection, run: sqlite3.Row, cfg: dict) -> str:
                         f"{r['tokens']:,}",
                         _share(r["tokens"], tokens),
                         f"{r['seconds'] / 60:.1f}",
-                        _share(r["seconds"], seconds),
+                        _share(r["seconds"], seconds) if r["timed"] else "—",
                     )
                     for r in roles
                 ),
