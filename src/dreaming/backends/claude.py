@@ -11,6 +11,7 @@ from dreaming.backends import (
     BackendError,
     CallResult,
     call_dir,
+    harness_error,
     mcp,
     parse_reply,
     run_process,
@@ -229,7 +230,7 @@ class ClaudeBackend:
         if proc.returncode != 0 or final is None or final.get("is_error"):
             details = [(final or {}).get("result"), proc.stderr.strip()]
             details.append(f"exit {proc.returncode}")
-            raise BackendError(" | ".join(str(d) for d in details if d))
+            raise harness_error(" | ".join(str(d) for d in details if d))
         output = final.get("structured_output")
         if output is None:
             output = parse_reply(final.get("result"))
