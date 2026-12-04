@@ -1,6 +1,6 @@
 # Findings from real dream runs (not fixed)
 
-Read from a private copy of `~/.dreaming/dreaming.db` and `~/.dreaming/runs/*/run.log` on 2026-12-04. Nothing here was fixed; the time box ran out before a safe change could be made and tested. Ranked by value.
+Read from a private copy of `~/.dreaming/dreaming.db` and `~/.dreaming/runs/*/run.log` on 2026-12-04. Only item 6 was fixed (log lines now carry a time); the time box ran out before the others could be changed safely. Ranked by value.
 
 ## 1. A run whose review failed ends `complete`
 
@@ -30,4 +30,4 @@ Read from a private copy of `~/.dreaming/dreaming.db` and `~/.dreaming/runs/*/ru
 
 ## 6. Slow reads
 
-- Run `dream-20261126-050848-640d` (discarded, so its calls are gone): `runs.active_seconds` is 24,202 with only 7 read steps logged as done before the interrupt. The run log has no timestamps, so the time per step cannot be recovered. Adding a timestamp to `run.log` lines (`run.log` in `src/dreaming/run.py`) would make this kind of analysis possible after a discard.
+- Run `dream-20261126-050848-640d` (discarded, so its calls are gone): `runs.active_seconds` is 24,202 with only 7 read steps logged as done before the interrupt. The run log has no timestamps, so the time per step cannot be recovered. Fixed: `run.log()` now stamps each line with the local time.

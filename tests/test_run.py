@@ -6,6 +6,7 @@ import signal
 import sys
 import textwrap
 import time
+from datetime import datetime
 
 import pytest
 from runkit import (
@@ -405,6 +406,9 @@ def test_the_real_child_runs_the_dream_detached_and_exits_with_its_code(home, re
     conn.close()
     log = (home / "runs" / started.run_id / "run.log").read_text()
     assert "complete" in log
+    # Every line carries its time: a discarded run keeps only this log.
+    for line in log.splitlines():
+        datetime.fromisoformat(line.split(" ", 1)[0])
 
 
 @pytest.mark.parametrize("kind", ["dream", "currency"])
