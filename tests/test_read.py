@@ -291,7 +291,7 @@ def test_a_session_forgotten_before_its_read_step_is_not_read(db, home):
 
 
 def test_forgetting_takes_effect_before_the_next_part_is_read(db, home):
-    cfg = build_config(context_tokens=4_000)
+    cfg = build_config(context_tokens=4_500)
     texts = [f"remark {i}: " + "detail " * 300 for i in range(4)]
     apsis = StubApsis(doc("s1", *texts))
     add_seen(db, "claude", "s1", entries_read=0)
@@ -300,7 +300,7 @@ def test_forgetting_takes_effect_before_the_next_part_is_read(db, home):
         if role == "reader":
             db.execute("UPDATE sessions_seen SET forgotten = 1")
 
-    model = ScriptedModel(answering(), context_tokens=4_000, before=forget_after_first)
+    model = ScriptedModel(answering(), context_tokens=4_500, before=forget_after_first)
     dream(db, home, cfg, apsis, model, selection={"reread": True})
     assert len(model.of("reader")) == 1
     assert step_states(db)[observe.read_key("claude", "s1")] == "skipped"
