@@ -193,6 +193,23 @@ def test_an_input_fails_when_every_backend_misses_the_schema(dream, db):
     assert calls(db)[:4] == [("a", "invalid")] * 2 + [("b", "invalid")] * 2
 
 
+def test_a_dream_with_a_failed_input_names_it_on_the_run(dream, db):
+    """A failed input leaves the dream complete (4.7), but the run row says
+    which steps failed and why, so the status line and report show it."""
+    a = Scripted("a", [{"wrong": 1}, {"wrong": 2}])
+    b = Scripted("b", [{"wrong": 3}, {"wrong": 4}])
+    assert dream(a, b, count=2) == "complete"
+    error = run_row(db)["error"]
+    assert error.startswith("1 step failed: read:1: ")
+    assert "did not match its schema twice on b" in error
+    assert "read:2" not in error
+
+
+def test_a_dream_without_a_failed_input_has_no_error(dream, db):
+    assert dream(Scripted("a"), Scripted("b")) == "complete"
+    assert run_row(db)["error"] is None
+
+
 def test_a_failure_names_the_next_backend_when_it_was_unavailable(dream, db):
     a = Scripted("a", [{"wrong": 1}, {"wrong": 2}])
     b = Scripted("b", [BackendError("down"), BackendError("down")])

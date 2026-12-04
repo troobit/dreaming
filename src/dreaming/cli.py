@@ -248,7 +248,9 @@ def _status(args: argparse.Namespace) -> int:
         if waiting.get("message"):
             print(f"  {waiting['message']}")
     if state["error"]:
-        print(f"  stopped by: {state['error']}")
+        # A dream that ran to its end carries its failed steps here (4.7).
+        ended = state["status"] in ("complete", "budget_exhausted")
+        print(f"  {'note' if ended else 'stopped by'}: {state['error']}")
     if state["steps"]:
         shown = ", ".join(f"{n} {s}" for s, n in state["steps"].items())
         print(f"  steps: {shown}")

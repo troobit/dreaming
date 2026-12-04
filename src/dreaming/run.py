@@ -461,6 +461,8 @@ class Runner:
         except Exception as exc:
             traceback.print_exc()
             status, error = "interrupted", _describe(exc)
+        if error is None and status != "interrupted":
+            error = self._failed_steps()
         self._end(status, error)
         if status != "interrupted":
             self._remove_work_copies()
@@ -573,6 +575,17 @@ class Runner:
         ]
         if blocked:
             raise DreamingError(f"steps {blocked} wait on each other and cannot run")
+
+    def _failed_steps(self) -> str | None:
+        """The steps whose input failed, with their reasons. A failed input
+        leaves the dream complete (4.7), so the run row has to say that part
+        of its work is missing."""
+        failed = [s for s in steps.load(self.conn, self.run_id) if s.state == "failed"]
+        if not failed:
+            return None
+        named = "; ".join(f"{s.key}: {s.reason}" for s in failed)
+        plural = "step" if len(failed) == 1 else "steps"
+        return f"{len(failed)} {plural} failed: {named}"
 
     def _remove_work_copies(self) -> None:
         """Work copies go when the run ends; its branches stay. An interrupted
