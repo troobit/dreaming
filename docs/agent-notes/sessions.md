@@ -17,6 +17,7 @@ Covers `sessions.py` selection/recording/registration (tasks 6, 7) and the forge
 ## Reader text (`sessions.entry_text`)
 
 - Tool results arrive from apsis as one string, with Claude Code screenshots inside as base64 JSON (`"source":{"data":"iVBOR…"}`). `entry_text` replaces every base64 run of 1000+ characters with `[dreaming: N characters of base64 omitted]` (Q156). Before this, the spadre session that ran `/present` sent the reader 7.4 MB of text, 7.0 MB of it tool results; now it sends 0.93 MB.
+- A tool result over 4,200 characters keeps its first 3,000 and last 1,000 (`_shorten_result`, in `_block_text`), with `[dreaming: N characters of tool result omitted]` between; base64 is left out first. Text, thinking and tool calls are never shortened. Tool results were 88% of reader text in sampled sessions; the cap removed 44% of all reader text across 14 sessions. Unfixed findings are in `uplift-findings-reading.md`.
 - To size a session the way the reader sees it, load it with `sessions.Apsis.from_config(config.load_config(home), home).session(source, id)` and sum `entry_text` bytes; divide by 3 for a token count that is safe to plan with (Q154). Run it from `~/.dreaming` under `uv run --project ~/repos/dreaming` to use the checkout.
 
 ## Recording
