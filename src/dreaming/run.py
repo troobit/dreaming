@@ -77,7 +77,9 @@ def exit_code(status: str) -> int:
 
 
 def log(message: str) -> None:
-    print(message, flush=True)
+    """One line of `run.log`, stamped with the local time so the time a step
+    took can still be read after the run's call rows are gone."""
+    print(f"{datetime.now().isoformat(timespec='seconds')} {message}", flush=True)
 
 
 # The run record (7.5)
