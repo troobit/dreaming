@@ -92,6 +92,14 @@ def _overrides(args: argparse.Namespace) -> dict:
         "wall_clock_minutes": args.minutes,
     }
     limits = {key: value for key, value in limits.items() if value is not None}
+    flags = {
+        "sessions": "sessions",
+        "tokens": "tokens",
+        "wall_clock_minutes": "minutes",
+    }
+    for key, value in limits.items():
+        if value < 1:
+            raise _usage(f"--{flags[key]} must be at least 1")
     if limits:
         overrides["budget"] = limits
     roles = {}

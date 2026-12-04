@@ -109,6 +109,13 @@ def test_dry_run_warns_of_a_budget_one_read_call_could_spend(home, fakes, capsys
     assert "WARNING" not in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("flag", ["--sessions", "--tokens", "--minutes"])
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_a_budget_limit_below_one_is_refused(home, fakes, capsys, flag, value):
+    assert cli.main(["run", "--dry-run", flag, value]) == 2
+    assert f"{flag} must be at least 1" in capsys.readouterr().err
+
+
 def test_dream_run_dry_run_prints_the_plan(home, fakes, capsys):
     assert cli.main(["run", "--dry-run", "--tokens", "1234"]) == 0
     out = capsys.readouterr().out
