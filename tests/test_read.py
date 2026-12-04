@@ -203,6 +203,38 @@ def test_a_session_larger_than_the_context_is_read_in_parts(db, home):
     ]
 
 
+def test_a_limit_between_parts_keeps_the_finished_parts(db, home):
+    # Each call costs 120 tokens and Read may start calls below 100, so every
+    # dream reads one part of the session and stops.
+    cfg = build_config(
+        context_tokens=5_400, budget={"tokens": 200, "review_author_reserve": 0.5}
+    )
+    texts = [f"remark {i}: " + "detail " * 300 for i in range(4)]
+    apsis = StubApsis(doc("s1", *texts))
+    key = observe.read_key("claude", "s1")
+
+    first = ScriptedModel(answering(), context_tokens=5_400)
+    dream(db, home, cfg, apsis, first, run_id="dream-1")
+    assert len(first.of("reader")) == 1
+    assert step_states(db, "dream-1")[key] == "skipped"
+    reason = db.execute(
+        "SELECT reason FROM steps WHERE run = 'dream-1' AND key = ?", (key,)
+    ).fetchone()[0]
+    assert "Read share" in reason
+    kept = len(observations(db))
+    assert kept >= 1
+
+    second = ScriptedModel(answering(), context_tokens=5_400)
+    dream(db, home, cfg, apsis, second, run_id="dream-2")
+    assert len(second.of("reader")) == 1
+    read = [
+        {entry["id"] for entry in model.of("reader")[0]["entries"]}
+        for model in (first, second)
+    ]
+    assert read[0].isdisjoint(read[1])
+    assert len(observations(db)) > kept
+
+
 def test_failed_inputs_are_listed_and_not_retried_unless_selected_again(db, home):
     cfg = build_config()
     apsis = StubApsis(doc("s1", "use uv"))
