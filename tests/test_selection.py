@@ -376,15 +376,24 @@ def test_a_session_that_fits_is_one_part():
     assert sessions.split_entries(entries, 10_000) == [entries]
 
 
-def test_an_oversized_entry_is_cut_with_a_truncation_marker():
-    entries = [_read_entry(0, "a" * 50), _read_entry(1, "b" * 5000)]
+def _pieces_text(pieces):
+    return "".join(
+        p.text[: p.text.rindex(sessions.TRUNCATION_MARKER)] if p.truncated else p.text
+        for p in pieces
+    )
+
+
+def test_an_oversized_entry_continues_in_the_following_parts():
+    big = "".join(f"<{n}>" for n in range(1500))
+    entries = [_read_entry(0, "a" * 50), _read_entry(1, big), _read_entry(2, "c")]
     parts = sessions.split_entries(entries, 200)
-    assert [[e.location for e in part] for part in parts] == [["e0"], ["e1"]]
-    cut = parts[1][0]
-    assert cut.truncated
-    assert cut.text.startswith("b" * 100)
-    assert sessions.TRUNCATION_MARKER in cut.text
-    assert sessions.part_tokens(parts[1]) <= 200
+    assert len(parts) > 3
+    pieces = [e for part in parts for e in part if e.location == "e1"]
+    assert all(piece.truncated for piece in pieces)
+    assert _pieces_text(pieces) == big
+    assert parts[-1][-1] == entries[2]
+    for part in parts:
+        assert sessions.part_tokens(part) <= 200
 
 
 def test_a_context_too_small_for_any_entry_is_an_error():
@@ -398,20 +407,26 @@ def test_a_context_too_small_for_any_entry_is_an_error():
     texts=st.lists(st.text(min_size=0, max_size=3000), min_size=1, max_size=30),
     max_tokens=st.integers(min_value=60, max_value=2000),
 )
-def test_every_entry_lands_in_exactly_one_part_and_each_part_fits(texts, max_tokens):
+def test_every_entry_is_read_whole_in_order_and_each_part_fits(texts, max_tokens):
     entries = [_read_entry(i, text) for i, text in enumerate(texts)]
     parts = sessions.split_entries(entries, max_tokens)
     flat = [entry for part in parts for entry in part]
-    assert [e.location for e in flat] == [e.location for e in entries]
     assert all(part for part in parts)
     for part in parts:
         assert sessions.part_tokens(part) <= max_tokens
-    for original, placed in zip(entries, flat, strict=True):
-        if placed.truncated:
-            kept = placed.text[: placed.text.rindex(sessions.TRUNCATION_MARKER)]
-            assert original.text.startswith(kept)
+    placed = iter(flat)
+    piece = next(placed, None)
+    for original in entries:
+        pieces = []
+        while piece is not None and piece.location == original.location:
+            pieces.append(piece)
+            piece = next(placed, None)
+        if len(pieces) == 1 and not pieces[0].truncated:
+            assert pieces[0] == original
         else:
-            assert placed == original
+            assert all(p.truncated for p in pieces)
+            assert _pieces_text(pieces) == original.text
+    assert piece is None
 
 
 def test_entry_text_renders_every_block_kind():
