@@ -377,32 +377,34 @@ def part_tokens(entries: Sequence[ReadEntry]) -> int:
     return estimate_tokens(render_part(entries))
 
 
-def _cut(entry: ReadEntry, limit: int) -> ReadEntry:
-    """The entry with the longest text prefix that fits `limit` bytes, marked."""
+def _cut(entry: ReadEntry, start: int, limit: int) -> tuple[ReadEntry, int]:
+    """The longest piece of the entry's text from `start` that fits `limit`
+    bytes, marked, and where the piece ends."""
     total = len(entry.text)
 
-    def kept(count: int) -> ReadEntry:
+    def piece(end: int) -> ReadEntry:
         marker = (
             f"{TRUNCATION_MARKER} to fit the reader context: "
-            f"{count} of {total} characters kept]"
+            f"characters {start}-{end} of {total}"
+            f"{'; the rest follows in the next part' if end < total else ''}]"
         )
-        return replace(entry, text=entry.text[:count] + marker, truncated=True)
+        return replace(entry, text=entry.text[start:end] + marker, truncated=True)
 
-    if _size(kept(0)) > limit:
+    low, high = start, total
+    while low < high:
+        middle = (low + high + 1) // 2
+        if _size(piece(middle)) <= limit:
+            low = middle
+        else:
+            high = middle - 1
+    if low == start:
         raise DreamingError(
             f"the reader context leaves {limit // 4} tokens for session entries, "
             "too few for one entry; raise the reader backends' context_tokens",
             USAGE_ERROR,
             "context_too_small",
         )
-    low, high = 0, total
-    while low < high:
-        middle = (low + high + 1) // 2
-        if _size(kept(middle)) <= limit:
-            low = middle
-        else:
-            high = middle - 1
-    return kept(low)
+    return piece(low), low
 
 
 def split_entries(
@@ -410,7 +412,8 @@ def split_entries(
 ) -> list[list[ReadEntry]]:
     """Consecutive parts that each fit `max_tokens` as rendered by `render_part`.
 
-    An entry too large for a part of its own is cut with a truncation marker.
+    An entry too large for a part of its own is cut into marked pieces under
+    the same location, one to a part, so that all of its text is read.
     """
     limit = max_tokens * 4  # estimate_tokens is ceil(bytes / 4)
     parts: list[list[ReadEntry]] = []
@@ -419,8 +422,16 @@ def split_entries(
     for entry in entries:
         size = _size(entry)
         if 2 + size > limit:
-            entry = _cut(entry, limit - 2)
-            size = _size(entry)
+            if current:
+                parts.append(current)
+                current, used = [], 2
+            start = 0
+            while True:
+                piece, start = _cut(entry, start, limit - 2)
+                parts.append([piece])
+                if start >= len(entry.text):
+                    break
+            continue
         if current and used + 1 + size > limit:
             parts.append(current)
             current, used = [], 2

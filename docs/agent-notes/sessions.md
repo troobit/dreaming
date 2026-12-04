@@ -44,3 +44,9 @@ Covers `sessions.py` selection/recording/registration (tasks 6, 7) and the forge
 - `Selection.listed` holds every listing row and readable registered file, selected or not. `sessions.mark_availability(conn, listed)` runs in the Read planner (never in a dry run) over sessions that have observations: unlisted → `unavailable`, listing `size_bytes`/`request_count` below the recorded value → `changed`, an `unavailable` one listed again → `available`. `changed` is only replaced by `unavailable`.
 - The marker never affects counting; it is shown on evidence references in retrieval and carried by export/import.
 - After an import, the new store's next dream marks imported evidence `unavailable` unless its own apsis lists those sessions.
+
+## Oversized entries
+
+- `sessions.split_entries` cuts an entry too large for one reader part into marked pieces (`_cut`), one piece to a part, all under the same location; before, only a prefix was read (23%% of sampled Codex text was never read, as Codex sessions arrive as about 3 huge entries).
+- Quotes are verified against the whole source entry (`observe.source_entries`), so a quote from any piece passes; a quote spanning two pieces cannot be produced by a reader that sees one piece.
+- A limit between pieces records the split entry's own index in `entries_read`, so the next dream re-reads that entry from its start.
