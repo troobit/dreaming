@@ -232,6 +232,30 @@ def test_the_checkout_must_be_clean_and_on_the_default_branch(
     assert (head(repo), status(repo)) == before
 
 
+def test_a_check_that_rewrites_tracked_files_keeps_the_branch_unmerged(
+    db, home, repos, logs
+):
+    """A fixing linter makes the later checks pass on a tree that is not the
+    merge commit, so the commit that would be deployed was never tested."""
+    cfg = configure(
+        repos,
+        agentic={
+            "lint": ["echo '# uv, fixed' > rules/uv.md"],
+            "test": ["grep -q fixed rules/uv.md"],
+        },
+    )
+    add_run(db, RUN, cfg, started_at=NOW)
+    ch = change(db, home, cfg, "agentic", "c1", {"rules/uv.md": "# uv\n"})
+    before = head(repos["agentic"])
+    adopt_run(db, home, cfg)
+    waiting = row(db, ch)
+    assert waiting["status"] == "waiting"
+    assert "changed tracked files" in waiting["reason"]
+    assert "rules/uv.md" in waiting["reason"]
+    assert head(repos["agentic"]) == before
+    assert lines(logs["deploy"]) == []
+
+
 def test_an_untracked_file_out_of_the_way_does_not_block(db, home, repos, logs):
     cfg = configure(repos)
     add_run(db, RUN, cfg, started_at=NOW)

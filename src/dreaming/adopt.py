@@ -671,6 +671,15 @@ class AdoptPhase:
             result = run_command(command, check, ctx.cfg)
             if result.returncode != 0 or result.timed_out:
                 return f"the check {_failed(command, result)}"
+        # A check that rewrote tracked files (a fixing linter) left the later
+        # checks running on a tree that is not the merge commit.
+        changed = _git(check, "status", "--porcelain", "--untracked-files=no")
+        if changed.stdout.strip():
+            names = sorted(line[3:] for line in changed.stdout.splitlines())
+            return (
+                "the checks changed tracked files, so they did not test the "
+                f"merge: {', '.join(names)}"
+            )
         _record(
             conn,
             run_id,
