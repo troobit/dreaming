@@ -606,6 +606,7 @@ def import_(conn: sqlite3.Connection, cfg: dict, request: Mapping, now) -> dict:
 
 SELECTION_KEYS = ("since", "until", "project", "reread", "scope")
 KINDS = ("dream", "currency")
+START_KEYS = ("dreaming_api", "op", "kind", "selection", "overrides", "requester")
 DREAM_SCOPE_KEYS = ("project", "workflow")
 
 
@@ -661,6 +662,12 @@ def dream_start(conn: sqlite3.Connection, cfg: dict, request: Mapping, now) -> d
     """Start a dream in a detached process that keeps running when the caller
     goes away, or resume the interrupted one (1.1, 1.6). `kind` is `dream`, or
     `currency` for a currency review, which reads no sessions (16.1)."""
+    # An ignored `dry_run` would start a real dream, so name what a start takes.
+    unknown = sorted(set(request) - set(START_KEYS))
+    if unknown:
+        raise _invalid(
+            f"dream.start takes {', '.join(START_KEYS[2:])}, not {', '.join(unknown)}"
+        )
     kind = request.get("kind", "dream")
     if kind not in KINDS:
         raise _invalid(f"kind is one of {', '.join(KINDS)}")
@@ -788,9 +795,9 @@ def _respond(
             raise _invalid(
                 f'a request names its version: {{"dreaming_api": {VERSION}}}'
             )
-        if isinstance(version, bool) or version != VERSION:
+        if type(version) is not int or version != VERSION:
             raise _invalid(
-                f"this dream speaks dreaming_api {VERSION}, not {version}",
+                f"this dream speaks dreaming_api {VERSION}, not {_json(version)}",
                 "incompatible_version",
             )
         if not isinstance(op, str):

@@ -6,6 +6,7 @@ Task 21 of `specs/dreaming/tasks.md`: `api.py` (envelope, recall, search, get, f
 
 - `api.handle(conn, cfg, request, now=...)` is the testable entry; `api.main(stdin, stdout)` opens the home and store and writes one compact JSON line. `dream api` exits 0 on success, otherwise the error's exit code (2 for request errors) after writing the response.
 - Codes: `invalid_request`, `incompatible_version` (envelope version, export schema version, or a store newer than the program), `unknown_op`, `invalid_scope`, `not_found`, `stale_version`, `rejected` (a Reviser rule refused a correction), `run_unfinished`, `invalid_export`, `invalid_config`, `migration_blocked`.
+- `dream.start` refuses fields it does not take (`api.START_KEYS`): there is no dry run through the API, and an ignored `dry_run` started a real dream. Other ops still ignore unknown fields.
 - `dream.*` and `session.*` ops are task 22; add them to `api.OPS`.
 
 ## Retrieval

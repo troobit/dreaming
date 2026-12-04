@@ -139,7 +139,7 @@ current), `run_finished` (resuming or discarding a dream that ended),
 | `knowledge.feedback` | `feedback_id` and at least one of `revisions` (`[{"item_id", "version", "use": "cited" or "present_only"}]`), `correction` or `learning`; optional `outcome` (`success`, `failure` or `unknown`; needs `revisions`), `basis` (`user_confirmed`, `check_confirmed` with `check`, or `unknown`), `run_ref`, `session_ref` |
 | `knowledge.export` | none; returns the store's retained knowledge as `export` |
 | `knowledge.import` | `export`, the document a `knowledge.export` returned |
-| `dream.start` | optional `selection` (`since`, `until`, `project`, `reread`, `scope`), `overrides`, `requester`, `kind` (`dream` or `currency`) |
+| `dream.start` | optional `selection` (`since`, `until`, `project`, `reread`, `scope`), `overrides`, `requester`, `kind` (`dream` or `currency`); any other field is refused, and a dry run is `dream run --dry-run` only |
 | `dream.status`, `dream.report`, `dream.resume`, `dream.discard` | optional `run_id`; `dream.resume` also takes backend `overrides` |
 | `session.register` | `tool`, `run_ref`, `sessions` (`[{"source", "session_id"}]` or `[{"file"}]` naming a session file, each with optional `correlation_id`, `workflow`, `project`, `user_quote_entries`) |
 | `session.forget`, `session.restore` | `session_id`, optional `source` |
