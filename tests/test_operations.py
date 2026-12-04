@@ -155,6 +155,7 @@ def test_the_requester_is_recorded_and_a_second_start_names_the_running_dream(
         ({"selection": {"scope": {"team": "x"}}}, "invalid_scope"),
         ({"overrides": {"tools": {}}}, "invalid_override"),
         ({"requester": 7}, "invalid_request"),
+        ({"dry_run": True}, "invalid_request"),
     ],
 )
 def test_a_start_outside_the_contract_starts_nothing(db, home, cfg, fields, code):
