@@ -184,6 +184,29 @@ def test_sessions_of_earlier_dreams_are_selected_as_subject_dreaming(db, home, c
     }
 
 
+def test_calls_made_from_another_dreaming_home_are_subject_dreaming(db, home, cfg):
+    other = "/tmp/trial/home"
+    apsis = StubApsis(
+        make_doc(
+            "claude",
+            "call",
+            days_ago(2),
+            project=f"{other}/runs/dream-20261204-084056-127a/calls",
+        ),
+        make_doc("claude", "probe", days_ago(2), project=f"{other}/probes/haiku/work"),
+        make_doc("claude", "runs", days_ago(2), project="/repos/runs/dream-team/src"),
+        make_doc("claude", "probes", days_ago(2), project="/repos/probes/x/work/src"),
+    )
+    selection = select(db, apsis, cfg, home, run_id="dream-current")
+    subjects = {s.id: s.attribution.subject for s in selection.sessions}
+    assert subjects == {
+        "call": "dreaming",
+        "probe": "dreaming",
+        "runs": "user",
+        "probes": "user",
+    }
+
+
 @pytest.mark.parametrize(
     "meta",
     [

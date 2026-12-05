@@ -22,13 +22,17 @@
 - [ ] 7. Dreaming run records: probe calls record no seconds or model (shown as 0% of time while taking 26% of tokens in the smoke test); `run.log` times are local with no offset while `dream status` uses UTC; invalid-schema attempts are expensive on a slow local backend
   - docs/agent-notes/uplift-smoke-test.md, docs/agent-notes/uplift-findings-real-runs.md, 2026-12-04
 
+- [ ] 18. Dreaming on a local reasoning model: no room is reserved for reasoning (a reviewer reply of 15,607 tokens against the 8,192 kept by `OUTPUT_SHARE`, prompt plus reply 40,003 in a 32,768 context); a timed-out attempt is retried at full cost on the same backend and nothing bounds the reasoning; compare the reader prompt on more than 4 sessions
+  - docs/agent-notes/uplift-local-trial.md, 2026-12-05
+
 ## Needs Spec
 
 - [ ] 8. Dreaming: run local and cloud models in one dream at the same time, each where it fits within a role (budget counting cloud spend, not local tokens; review/author reserve on wall-clock too; backend chosen by fit, e.g. very large sessions to a large-context cloud model, inputs sized per backend; concurrent calls across backends); reverses 4.8, the parallel non-goal, Q4, Q17, part of 1.2; dream-20261124-113821-3cd2: six 4+-part sessions took 74% of read tokens, 55% of read time
   - conversation, 2026-11-25 → spec: mixed-backend-routing
 
-- [ ] 9. Dreaming: split an entry larger than one reader part instead of cutting it to a prefix; 23% of the reader text of 14 sampled sessions is unread at 18,432-token parts, all of it from Codex sessions (about 3 entries each)
+- [x] 9. Dreaming: split an entry larger than one reader part instead of cutting it to a prefix; 23% of the reader text of 14 sampled sessions is unread at 18,432-token parts, all of it from Codex sessions (about 3 entries each)
   - docs/agent-notes/uplift-findings-reading.md, 2026-12-04 → spec: reader-entry-splitting
+  - done in df74cbe (2026-12-04): the entry is cut into marked pieces, one to a part
 
 - [ ] 10. Dreaming: carry unfinished work to the next dream; candidates whose Author step was skipped are never picked up by a later dream, and a budget-exhausted dream is never resumed (1.6)
   - docs/agent-notes/uplift-findings-iterative.md, 2026-12-04 → spec: dream-carry-over

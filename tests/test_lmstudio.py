@@ -227,6 +227,14 @@ def test_a_call_past_its_timeout_fails(server, home):
         backend(cfg, home).call("reader", "p", SCHEMA, [])
 
 
+def test_a_backend_with_its_own_timeout_outlasts_the_threshold(server, home):
+    server.delay = 2
+    server.answer = {"value": 1}
+    cfg = make_cfg(server.url, thresholds={"call_timeout_seconds": 1})
+    cfg["backends"]["local"]["call_timeout_seconds"] = 30
+    assert backend(cfg, home).call("reader", "p", SCHEMA, []).output == {"value": 1}
+
+
 def test_the_calls_row_names_the_run_as_the_session(server, db, home):
     """The calls row and the server log both carry the run id, which is how the
     dream's own LM Studio requests are excluded from selection (1.5)."""

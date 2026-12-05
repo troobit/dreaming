@@ -27,8 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The report states each dream's cost and yield.
 - `dream run` and its dry run warn on stderr when one Read call could spend the whole token budget, with the figures and what to change.
 
+- A backend may set its own `call_timeout_seconds`; 0, the default, keeps `thresholds.call_timeout_seconds`. In a local trial dream two of three reviewer attempts on a 27B reasoning model ended at the 30-minute limit and the third answered in 1,735 seconds.
+
 ### Changed
 
+- Sessions made by a dream run from another dreaming home (a project path holding `/runs/dream-…/` or ending `/probes/<backend>/work`) are selected as the dream's own, not as the user's. A trial dream run with `DREAMING_HOME` set had left four such Claude sessions at the top of the next dream's selection.
 - The example config names one Claude backend per model (`haiku`, `sonnet`, `opus`) instead of a single `claude` backend. The reader falls back from LM Studio to Haiku and the researcher uses Sonnet, and a commented Claude-only layout gives each role its model with the subscription usage-limit settings.
 - The reader no longer receives base64 data (Q156): a run of 1000 or more base64 characters, such as a screenshot in a tool result, becomes `[dreaming: N characters of base64 omitted]`. The newest spadre session shrank from 7.4 MB to 0.93 MB of reader text.
 - An input longer than a backend's loaded context fails that input, or moves it to the role's next backend, instead of making the backend unavailable (Q155). One oversized reader part on LM Studio, the reader's only backend, had ended a dream partial with 20 of 50 sessions unread.

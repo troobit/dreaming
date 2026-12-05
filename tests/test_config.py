@@ -162,6 +162,8 @@ test = ["make test"]
         "[backends.x]\nharness = 'vim'\ncontext_tokens = 10\n",
         "[backends.x]\nharness = 'claude'\ncontext_tokens = 0\n",
         "[backends.x]\nharness = 'claude'\ncontext_tokens = 10\n"
+        "call_timeout_seconds = -1\n",
+        "[backends.x]\nharness = 'claude'\ncontext_tokens = 10\n"
         "structured_output = false\n",
         "[backends.x]\nharness = 'lmstudio'\ncontext_tokens = 8\n"
         "[roles.researcher]\nbackends = ['x']\n",

@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dreaming import config
 from dreaming.backends import (
     WRITE_TOOLS,
     BackendError,
@@ -216,7 +217,7 @@ class ClaudeBackend:
             allowed_tools=allowed,
             add_dirs=call_dirs(self.cfg, tools, workdir),
         )
-        timeout = self.cfg["thresholds"]["call_timeout_seconds"]
+        timeout = config.call_timeout(self.cfg, self.entry)
         proc = run_process(
             argv,
             cwd=call_dir(self.home, self.run_id),

@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from dreaming import config
 from dreaming.backends import (
     BackendError,
     CallResult,
@@ -163,7 +164,7 @@ class LMStudioBackend:
             schema,
             self.entry["structured_output"],
         )
-        timeout = self.cfg["thresholds"]["call_timeout_seconds"]
+        timeout = config.call_timeout(self.cfg, self.entry)
         try:
             reply = chat(self.base_url, body, timeout)
         except LMStudioError as exc:

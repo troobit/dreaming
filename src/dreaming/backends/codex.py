@@ -7,6 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dreaming import config
 from dreaming.backends import (
     WRITE_TOOLS,
     BackendError,
@@ -250,7 +251,7 @@ class CodexBackend:
             sandbox="workspace-write" if writes else "read-only",
             writable=workdir if writes else None,
         )
-        timeout = self.cfg["thresholds"]["call_timeout_seconds"]
+        timeout = config.call_timeout(self.cfg, self.entry)
         proc = run_process(
             argv,
             cwd=cwd,

@@ -144,6 +144,10 @@ _BACKEND_KEYS = {
     # thinks before it answers; the schema is still in the prompt and every
     # output is still validated (Q145).
     "structured_output": True,
+    # This backend's limit for one call in place of
+    # `thresholds.call_timeout_seconds`; 0 uses the threshold. A local reasoning
+    # model writes about 9 tokens a second, so a review can take over 30 minutes.
+    "call_timeout_seconds": 0,
 }
 _REPOSITORY_KEYS = {
     "path": "",
@@ -265,6 +269,8 @@ def _backends(value: Any) -> dict:
             raise _invalid(f"{path}.harness", f"must be one of {', '.join(HARNESSES)}")
         if backend["context_tokens"] <= 0:
             raise _invalid(f"{path}.context_tokens", "must be a positive integer")
+        if backend["call_timeout_seconds"] < 0:
+            raise _invalid(f"{path}.call_timeout_seconds", "must not be negative")
         if not backend["structured_output"] and backend["harness"] != "lmstudio":
             raise _invalid(f"{path}.structured_output", "applies only to lmstudio")
         result[name] = backend
@@ -464,6 +470,13 @@ def role_backends(cfg: dict, role: str) -> list[dict]:
         {"name": name, **cfg["backends"][name]}
         for name in cfg["roles"][role]["backends"]
     ]
+
+
+def call_timeout(cfg: dict, backend: dict) -> float:
+    """How long one call to this backend may take: its own limit, else the
+    threshold."""
+    own = backend.get("call_timeout_seconds")
+    return own or cfg["thresholds"]["call_timeout_seconds"]
 
 
 def role_context_tokens(cfg: dict, role: str) -> int:

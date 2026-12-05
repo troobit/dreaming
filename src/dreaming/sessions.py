@@ -528,6 +528,13 @@ _CONTENT_RANK = {"codex-exec": 1, "lmstudio": 2}
 # `dream-probe-<hex>` for probes (5.8).
 DREAM_THREAD_PREFIX = "dream-"
 
+# The working directory of a call or probe made from another dreaming home,
+# such as a trial home set with DREAMING_HOME: `…/runs/<run id>/…` or
+# `…/probes/<backend>/work`. Without this such sessions are read as the user's.
+_OTHER_HOME = re.compile(
+    r"/runs/(?P<run>dream-\d{8}-\d{6}-[0-9a-f]{4})(?:/|$)|/probes/[^/]+/work$"
+)
+
 
 def parse_time(value: str | None) -> datetime | None:
     """A recorded ISO 8601 time; a time without a zone is taken as UTC."""
@@ -965,6 +972,9 @@ class _Selector:
             if under_home is not None:
                 parts = under_home.parts
                 return parts[1] if len(parts) > 1 and parts[0] == "runs" else ""
+            other = _OTHER_HOME.search(row.project) if row.project else None
+            if other is not None:
+                return other["run"] or ""
         return None
 
     def _registration(self, group: list[ListingRow]) -> Mapping | None:
