@@ -5,6 +5,11 @@ Studio's server log, which truncates long bodies, still names the dream; that
 log entry is the call's session record (5.8). Which model is loaded, and with
 what context, is read from LM Studio's REST API before every call, because the
 user can reload a model between calls; dreaming never loads one itself.
+
+Replies are streamed, so the call timeout starts again with every piece of the
+reply: it ends a call that has gone silent, not one that is slow. A local
+reasoning model writes about 9 tokens a second and a review can take over 30
+minutes (`docs/agent-notes/uplift-local-trial.md`).
 """
 
 import json
@@ -42,6 +47,7 @@ def request_body(
     messages: list[dict],
     schema: dict,
     structured: bool = True,
+    max_tokens: int = 0,
 ) -> dict:
     """A chat request with `client_metadata.thread_id` first, so LM Studio's log keeps
     it even when it truncates a long body (5.8).
@@ -49,6 +55,9 @@ def request_body(
     Without `structured` there is no `response_format`. A reasoning model under a
     schema grammar cannot think first: LM Studio puts the whole answer in
     `reasoning_content` and the model takes the shortest valid answer (Q145).
+
+    `max_tokens` bounds the reply, reasoning included. As the timeout no longer
+    ends a model that keeps writing, this is what ends one that never stops.
     """
     body: dict = {"client_metadata": {"thread_id": thread_id}}
     if model:
@@ -59,16 +68,49 @@ def request_body(
             "type": "json_schema",
             "json_schema": {"name": "output", "strict": True, "schema": schema},
         }
-    body["stream"] = False
+    if max_tokens:
+        body["max_tokens"] = max_tokens
+    body["stream"] = True
+    body["stream_options"] = {"include_usage": True}
     return body
 
 
-def _request(url: str, data: bytes | None, timeout: float) -> dict:
+def _json(response) -> dict:
+    return json.loads(response.read())
+
+
+def _streamed(response) -> dict:
+    """A streamed chat reply in the shape of a whole one: the content pieces
+    joined, with the model and usage the stream reported. Reasoning is left out.
+    """
+    reply: dict = {}
+    content: list[str] = []
+    for raw in response:
+        line = raw.decode(errors="replace").strip()
+        if not line.startswith("data:"):
+            continue
+        data = line.removeprefix("data:").strip()
+        if data == "[DONE]":
+            reply["choices"] = [{"message": {"content": "".join(content)}}]
+            return reply
+        piece = json.loads(data)
+        if "error" in piece:
+            raise LMStudioError(f"the reply stopped: {json.dumps(piece['error'])}")
+        for key in ("model", "usage"):
+            if piece.get(key):
+                reply[key] = piece[key]
+        for choice in piece.get("choices") or []:
+            content.append((choice.get("delta") or {}).get("content") or "")
+    raise LMStudioError("the reply ended before it was complete")
+
+
+def _request(url: str, data: bytes | None, timeout: float, read=_json) -> dict:
+    """`timeout` is the longest wait for the next bytes, not for the whole reply."""
     headers = {"Content-Type": "application/json"}
     request = urllib.request.Request(url, data=data, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read())
+            return read(response)
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace").strip()
         raise LMStudioError(f"HTTP {exc.code}: {detail or exc.reason}") from exc
@@ -96,8 +138,10 @@ def loaded_model(base_url: str, model: str, timeout: float) -> tuple[str, int]:
 
 
 def chat(base_url: str, body: dict, timeout: float) -> dict:
+    """One chat call. `timeout` starts again with every piece of the reply."""
     data = json.dumps(body).encode()
-    return _request(f"{base_url.rstrip('/')}/v1/chat/completions", data, timeout)
+    url = f"{base_url.rstrip('/')}/v1/chat/completions"
+    return _request(url, data, timeout, _streamed)
 
 
 class LMStudioBackend:
@@ -163,6 +207,7 @@ class LMStudioBackend:
             [{"role": "user", "content": prompt}],
             schema,
             self.entry["structured_output"],
+            max_tokens=context,
         )
         timeout = config.call_timeout(self.cfg, self.entry)
         try:

@@ -145,8 +145,8 @@ _BACKEND_KEYS = {
     # output is still validated (Q145).
     "structured_output": True,
     # This backend's limit for one call in place of
-    # `thresholds.call_timeout_seconds`; 0 uses the threshold. A local reasoning
-    # model writes about 9 tokens a second, so a review can take over 30 minutes.
+    # `thresholds.call_timeout_seconds`; 0 uses the threshold. For a direct LM
+    # Studio backend the limit starts again with every piece of the reply.
     "call_timeout_seconds": 0,
 }
 _REPOSITORY_KEYS = {

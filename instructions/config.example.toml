@@ -71,7 +71,7 @@ model = "qwen3-30b-a3b"
 base_url = "http://localhost:1234"
 context_tokens = 32768
 # structured_output = false   # for a reasoning model: lets it think before the JSON
-# call_timeout_seconds = 3600 # this backend's limit for one call; a local review can pass the default 30 minutes
+# call_timeout_seconds = 600  # this backend's limit in place of the threshold; for LM Studio it is the longest silence, not the whole call
 
 # Per-role fallback lists; inputs are sized for the smallest context listed (5.2).
 # The reader makes most of the calls; Haiku takes a part too large for the local

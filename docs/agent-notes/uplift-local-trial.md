@@ -46,10 +46,13 @@ owner's store (259 observations, 54 patterns from earlier local dreams).
   to 29 minutes. The stored JSON was 16 KB, so about two thirds of the output
   was reasoning.
 - Fixed: a backend may set its own `call_timeout_seconds`
-  (`config.call_timeout`); 0 keeps `thresholds.call_timeout_seconds`. Set 3600
-  on a local reasoning backend.
-- Not fixed: a timed-out attempt is retried at full cost on the same backend
-  and nothing bounds the reasoning. With `reviewer = ["lmstudio"]` only, two
+  (`config.call_timeout`); 0 keeps `thresholds.call_timeout_seconds`.
+- Fixed after the trial: LM Studio replies are streamed and the limit starts
+  again with every piece, so a slow reply is no longer cut off; the reply is
+  bounded by `max_tokens` = the loaded context (about an hour at 9 tokens a
+  second for 32,768). See `backends-and-roles.md`.
+- Not fixed: an attempt that does fail late is retried at full cost on the
+  same backend. With `reviewer = ["lmstudio"]` only, two
   timeouts fail the review and the dream's reading yields nothing that dream.
 
 ## Open: no room is reserved for reasoning

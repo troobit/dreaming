@@ -22,9 +22,11 @@ def model(model_id, *, state="loaded", context=32_768, kind="llm"):
 
 class FakeLMStudio:
     """Serves on a free local port. Chat replies are taken from `replies` in order,
-    then `answer`; a reply is a dict sent as JSON or `(status, text)` for an
-    error. Every raw chat body is kept, and each thread id is appended to
-    `thread_log` for the fake apsis to list."""
+    then `answer`; a reply is a dict, streamed as LM Studio streams it, or
+    `(status, text)` for an error. `delay` is the wait before the reply starts,
+    `pause` the wait before each later piece, and `cut` ends the stream without
+    its last line. Every raw chat body is kept, and each thread id is appended
+    to `thread_log` for the fake apsis to list."""
 
     def __init__(self, thread_log=None):
         self.models = [model("qwen3")]
@@ -33,6 +35,8 @@ class FakeLMStudio:
         self.replies = []
         self.bodies = []
         self.delay = 0.0
+        self.pause = 0.0
+        self.cut = False
         self.thread_log = thread_log
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
@@ -96,6 +100,34 @@ class FakeLMStudio:
                     status, text = reply
                     self._send(status, text.encode())
                 else:
-                    self._send(200, json.dumps(reply).encode())
+                    self._stream(reply)
+
+            def _stream(self, reply):
+                """The reply as server-sent events: reasoning, the content in
+                two pieces, the usage, then `[DONE]`."""
+                content = reply["choices"][0]["message"]["content"]
+                half = len(content) // 2
+                deltas = [
+                    {"role": "assistant", "reasoning_content": "thinking"},
+                    {"content": content[:half]},
+                    {"content": content[half:]},
+                ]
+                base = {k: reply[k] for k in ("model",) if k in reply}
+                pieces = [
+                    {**base, "choices": [{"index": 0, "delta": delta}]}
+                    for delta in deltas
+                ]
+                if "usage" in reply:
+                    pieces.append({**base, "choices": [], "usage": reply["usage"]})
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                for index, piece in enumerate(pieces):
+                    if index:
+                        time.sleep(fake.pause)
+                    self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
+                    self.wfile.flush()
+                if not fake.cut:
+                    self.wfile.write(b"data: [DONE]\n\n")
 
         return Handler

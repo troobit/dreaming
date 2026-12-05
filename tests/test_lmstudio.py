@@ -227,6 +227,39 @@ def test_a_call_past_its_timeout_fails(server, home):
         backend(cfg, home).call("reader", "p", SCHEMA, [])
 
 
+def test_the_timeout_starts_again_with_every_piece_of_the_reply(server, home):
+    """A slow model is not a silent one: the whole reply takes longer than the
+    limit, but no wait for its next piece does. A local review ran 1,735 s
+    against a 1,800 s limit and two earlier attempts were cut off."""
+    server.pause = 0.6
+    cfg = make_cfg(server.url, thresholds={"call_timeout_seconds": 1})
+    result = backend(cfg, home).call("reader", "p", SCHEMA, [])
+    assert result.output == {"value": 7}
+    assert (result.tokens_in, result.tokens_out) == (12, 4)
+
+
+def test_a_reply_that_goes_silent_part_way_fails(server, home):
+    server.pause = 3
+    cfg = make_cfg(server.url, thresholds={"call_timeout_seconds": 1})
+    with pytest.raises(BackendError) as excinfo:
+        backend(cfg, home).call("reader", "p", SCHEMA, [])
+    assert "timed out" in excinfo.value.message
+
+
+def test_a_reply_cut_off_before_its_end_fails(server, home):
+    server.cut = True
+    with pytest.raises(BackendError) as excinfo:
+        backend(make_cfg(server.url), home).call("reader", "p", SCHEMA, [])
+    assert "ended before it was complete" in excinfo.value.message
+
+
+def test_the_reply_is_bounded_by_the_loaded_context(server, home):
+    backend(make_cfg(server.url), home).call("reader", "p", SCHEMA, [])
+    (chat,) = server.chats()
+    assert chat["max_tokens"] == 32_768
+    assert chat["stream"] is True
+
+
 def test_a_backend_with_its_own_timeout_outlasts_the_threshold(server, home):
     server.delay = 2
     server.answer = {"value": 1}

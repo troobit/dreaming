@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The report states each dream's cost and yield.
 - `dream run` and its dry run warn on stderr when one Read call could spend the whole token budget, with the figures and what to change.
 
+- A direct LM Studio call's time limit starts again with every piece of the reply, so it ends a call that has gone silent, not one that is slow: replies are now streamed. The reply, reasoning included, is bounded by `max_tokens` set to the loaded context, which is what ends a model that never stops. Claude and Codex calls keep a limit on the whole call.
 - A backend may set its own `call_timeout_seconds`; 0, the default, keeps `thresholds.call_timeout_seconds`. In a local trial dream two of three reviewer attempts on a 27B reasoning model ended at the 30-minute limit and the third answered in 1,735 seconds.
 
 ### Changed

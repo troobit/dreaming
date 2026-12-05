@@ -22,7 +22,7 @@
 - [ ] 7. Dreaming run records: probe calls record no seconds or model (shown as 0% of time while taking 26% of tokens in the smoke test); `run.log` times are local with no offset while `dream status` uses UTC; invalid-schema attempts are expensive on a slow local backend
   - docs/agent-notes/uplift-smoke-test.md, docs/agent-notes/uplift-findings-real-runs.md, 2026-12-04
 
-- [ ] 18. Dreaming on a local reasoning model: no room is reserved for reasoning (a reviewer reply of 15,607 tokens against the 8,192 kept by `OUTPUT_SHARE`, prompt plus reply 40,003 in a 32,768 context); a timed-out attempt is retried at full cost on the same backend and nothing bounds the reasoning; compare the reader prompt on more than 4 sessions
+- [ ] 18. Dreaming on a local reasoning model: no room is reserved for reasoning (a reviewer reply of 15,607 tokens against the 8,192 kept by `OUTPUT_SHARE`, prompt plus reply 40,003 in a 32,768 context); an attempt that fails late is retried at full cost on the same backend; compare the reader prompt on more than 4 sessions
   - docs/agent-notes/uplift-local-trial.md, 2026-12-05
 
 ## Needs Spec
