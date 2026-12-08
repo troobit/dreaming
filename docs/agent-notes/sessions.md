@@ -50,3 +50,11 @@ Covers `sessions.py` selection/recording/registration (tasks 6, 7) and the forge
 - `sessions.split_entries` cuts an entry too large for one reader part into marked pieces (`_cut`), one piece to a part, all under the same location; before, only a prefix was read (23%% of sampled Codex text was never read, as Codex sessions arrive as about 3 huge entries).
 - Quotes are verified against the whole source entry (`observe.source_entries`), so a quote from any piece passes; a quote spanning two pieces cannot be produced by a reader that sees one piece.
 - A limit between pieces records the split entry's own index in `entries_read`, so the next dream re-reads that entry from its start.
+
+## Year-wide dream, measured 2026-12-07
+
+- `dream run --dry-run --since 2025-12-07 --sessions 1000` with `APSIS_LMSTUDIO_LOG_DIR=` selects 730 unread sessions in 79 project paths: 696 Codex, 27 Claude, 6 Copilot, 1 codex-exec. The earliest is 2026-05-22. The dry run takes about 2 minutes.
+- Their reader text (`entry_text` bytes) is 22.4 MB, about 7.5M tokens at 3 bytes a token; the median session is 6.9 KB and the largest 363 KB, so none needs more than a few 200k-context parts.
+- Only 30 Claude Code transcripts exist under `~/.claude/projects`, none older than 30 days: the owner deletes `~/.claude/projects/*` by hand to clear harness memory. A dream cannot read the deleted Claude sessions, so the surviving corpus over-represents Codex although most work is done in Claude Code.
+- To confine changes to one repository, leave only that `[repositories.*]` table in the config: the reviewer may name any configured repository. Learning recommendations have no repository and appear only in the report.
+- A new backend (`[backends.fable]`, `model = "fable"`) shows as `unprobed` in a dry run until `dream probe <name>` runs.

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Notes on small dreams in one repository (`docs/agent-notes/piecemeal-dreams.md`): what `dream run --repo . --sessions 10` already does, why it gives little today (the session just finished is skipped, tool-started sessions fill the session limit, deleted Claude transcripts), the checks a `dream .` command should make before starting, and a two-session smoke test on Haiku (223,781 tokens, 1.1 minutes). Backlog items 19 (`dream .`), 20 (a limit on changes per dream) and 21 (a session archive).
+- Session notes with the measurements of a year-wide selection: 730 unread sessions, 22.4 MB of reader text, 30 surviving Claude transcripts.
 - Session notes on reading the whole corpus (`dream run --reread --sessions N`), leaving LM Studio's server log out with an empty `APSIS_LMSTUDIO_LOG_DIR`, and `dream run` resuming an unfinished dream instead of starting a new one.
 - Lenses `output-styles` (common output and visible UI/UX requests that could become a skill, script or command) and `dry` (repetition across codebases and context, including steps that spent budget without result), each version 1 and able to propose a change, knowledge or learning.
 - Lens `repository-overlap` (version 1): work in one repository that duplicates or depends on another (copied, ported or symlinked code, configuration, templates or data, a capability rebuilt, two tools compared), naming both repositories and the capability. A reader sees one session at a time, so this is how overlap between repositories reaches review.

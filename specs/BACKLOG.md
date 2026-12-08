@@ -55,6 +55,15 @@
 - [ ] 16. Dreaming backend process handling: `run_process` can hang after a timeout if a descendant leaves the process group; the Claude and Codex context-overflow wordings are from memory, not a live call
   - docs/agent-notes/uplift-findings-backends.md, 2026-12-04 → spec: backend-process-handling
 
+- [ ] 19. Dreaming: `dream .` runs a small dream on the current repository after checking it can give a result (no unfinished dream, target repository configured, backends usable, at least `min_sessions` interactive sessions, read share above the reader's context); count only interactive sessions toward the session limit (7 of the last 10 sessions here were 3-entry tool-started Codex sessions) and skip only the calling session, not every session of the last hour; decide whether changes go to the current repository, agentic-coding or both
+  - docs/agent-notes/piecemeal-dreams.md, conversation, 2026-12-08 → spec: dream-here
+
+- [ ] 20. Dreaming: limit the changes one dream authors to the top-ranked few so each dream is small enough to review, and adopt per change instead of holding a whole repository for one held change; depends on item 10
+  - docs/agent-notes/piecemeal-dreams.md, conversation, 2026-12-08 → spec: small-changes
+
+- [ ] 21. Dreaming: keep session evidence when the harness's own transcripts are deleted; `apsis -f shared-json` plus `session.register` with a file already works by hand, a `SessionEnd` hook could do it; only 30 Claude transcripts survive on this machine; lower priority since the owner now deletes only `~/.claude/projects/*/memory/`
+  - docs/agent-notes/piecemeal-dreams.md, conversation, 2026-12-08 → spec: session-archive
+
 ## Outstanding
 
 - [ ] 17. dry: 13 tasks outstanding, 8 blocked
